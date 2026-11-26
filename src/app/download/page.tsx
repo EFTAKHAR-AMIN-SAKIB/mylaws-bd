@@ -1,11 +1,11 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useApp } from '@/components/AppContext';
+import { usePwa, type PwaPlatform } from '@/components/PwaContext';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
-
 import {
   applicationPageContent,
   MilestoneStatus,
@@ -31,23 +31,95 @@ import {
   Copy,
   Check,
   BookOpen,
+  Laptop,
+  MonitorDown,
+  WifiOff,
+  Loader2,
+  FlaskConical,
+  Share,
+  MoreVertical,
 } from 'lucide-react';
 
 export default function ApplicationPage() {
   const { lang, t } = useApp();
+  const {
+    canInstallPrompt,
+    isInstalled,
+    platform,
+    swStatus,
+    offlinePackCached,
+    cachingPack,
+    installOutcome,
+    promptInstall,
+    cacheOfflinePack,
+  } = usePwa();
+
   const content = applicationPageContent;
   const progressPercent = content.progress.estimatedPercentage;
-  const [copiedChecksum, setCopiedChecksum] = React.useState(false);
+  const [copiedChecksum, setCopiedChecksum] = useState(false);
+  const [guidePlatform, setGuidePlatform] = useState<PwaPlatform>('android');
+  const [installFeedback, setInstallFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    setGuidePlatform(platform);
+  }, [platform]);
+
+  const handleInstallPwa = async () => {
+    setInstallFeedback(null);
+    if (isInstalled) {
+      setInstallFeedback(
+        t(
+          'অ্যাপটি ইতিমধ্যেই আপনার ডিভাইসে ইনস্টল করা আছে।',
+          'MyLaws PWA (Beta) is already installed on this device.'
+        )
+      );
+      return;
+    }
+    if (canInstallPrompt) {
+      const outcome = await promptInstall();
+      if (outcome === 'accepted') {
+        setInstallFeedback(
+          t(
+            'ধন্যবাদ! MyLaws PWA বেটা সফলভাবে ইনস্টল হয়েছে।',
+            'Installed! MyLaws PWA Beta has been added to your device.'
+          )
+        );
+      } else if (outcome === 'dismissed') {
+        setInstallFeedback(
+          t(
+            'ইনস্টল বাতিল করা হয়েছে। আপনি চাইলে নিচের নির্দেশনা থেকে যেকোনো সময় ইনস্টল করতে পারেন।',
+            'Install prompt dismissed. You can install anytime from the guide below or browser address bar.'
+          )
+        );
+      }
+      return;
+    }
+
+    // Fallback when browser doesn't trigger native beforeinstallprompt (e.g., iOS Safari or HTTP)
+    const el = document.getElementById('pwa-beta-hub');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth' });
+    }
+    setInstallFeedback(
+      t(
+        'আপনার ব্রাউজারে সরাসরি পপ-আপ আসেনি—নিচের ১-২-৩ ধাপ অনুসরণ করে হোম স্ক্রিন/ডেস্কটপে বেটা PWA ইনস্টল করুন।',
+        'Direct browser prompt is unavailable here—follow the 3 quick steps below for your device to install the PWA Beta.'
+      )
+    );
+  };
 
   const handleCopyChecksum = () => {
     const checksum = content.experimentalRelease.manifest.sha256Checksum || '';
     if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(checksum).then(() => {
-        setCopiedChecksum(true);
-        setTimeout(() => setCopiedChecksum(false), 2200);
-      }).catch(() => {
-        fallbackCopy(checksum);
-      });
+      navigator.clipboard
+        .writeText(checksum)
+        .then(() => {
+          setCopiedChecksum(true);
+          setTimeout(() => setCopiedChecksum(false), 2200);
+        })
+        .catch(() => {
+          fallbackCopy(checksum);
+        });
     } else {
       fallbackCopy(checksum);
     }
@@ -83,30 +155,26 @@ export default function ApplicationPage() {
       case 'ready':
         return {
           label: t('সম্পন্ন', 'Ready'),
-          className:
-            'bg-emerald-800/10 text-emerald-900 border-emerald-800/25',
+          className: 'bg-emerald-800/10 text-emerald-900 border-emerald-800/25',
           icon: CheckCircle2,
         };
       case 'in_progress':
         return {
           label: t('কাজ চলছে', 'In progress'),
-          className:
-            'bg-amber-800/15 text-amber-950 border-amber-800/30 font-semibold',
+          className: 'bg-amber-800/15 text-amber-950 border-amber-800/30 font-semibold',
           icon: Activity,
         };
       case 'testing':
         return {
           label: t('পরীক্ষা চলছে', 'Testing'),
-          className:
-            'bg-blue-800/10 text-blue-950 border-blue-800/25 font-semibold',
+          className: 'bg-blue-800/10 text-blue-950 border-blue-800/25 font-semibold',
           icon: Clock,
         };
       case 'planned':
       default:
         return {
           label: t('পরিকল্পিত', 'Planned'),
-          className:
-            'bg-secondary-light/10 text-secondary-light border-secondary-light/25',
+          className: 'bg-secondary-light/10 text-secondary-light border-secondary-light/25',
           icon: Clock,
         };
     }
@@ -160,89 +228,419 @@ export default function ApplicationPage() {
     <div className="min-h-screen flex flex-col bg-bg-light text-primary-light transition-colors bg-parchment-grid">
       <Header />
 
-      <main className="flex-1 py-10 sm:py-16 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto w-full space-y-16 sm:space-y-20">
-        
+      <main className="flex-1 py-10 sm:py-16 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto w-full space-y-14 sm:space-y-18">
         {/* ========================================================================= */}
-        {/* SECTION 1: ELEGANT CENTERED HERO (NO PREVIEW MOCKUP, NO TOP STATUS TAG)   */}
+        {/* SECTION 1: HERO — HONEST BETA PWA + 45% DEVELOPING PHASE                  */}
         {/* ========================================================================= */}
         <section aria-labelledby="hero-heading" className="relative text-center max-w-4xl mx-auto space-y-6 pt-2 sm:pt-4">
-          
-          {/* Main Headline */}
+          <div className="inline-flex items-center gap-2 rounded-full border border-accent-light/30 bg-accent-light/10 px-3.5 py-1 text-xs font-semibold text-accent-light font-hind">
+            <FlaskConical className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              {t(
+                `PWA বেটা এখনই ব্যবহারযোগ্য · অ্যাপ উন্নয়ন ${progressPercent}% সম্পন্ন`,
+                `Installable PWA Beta Available · App Development ${progressPercent}% Complete`
+              )}
+            </span>
+          </div>
+
           <h1
             id="hero-heading"
             className="font-anek font-extrabold text-3xl sm:text-5xl lg:text-6xl text-primary-light tracking-tight leading-[1.18]"
           >
-            {lang === 'bn' ? content.meta.headlineBn : content.meta.headlineEn}
+            {t(
+              'MyLaws অ্যাপ (PWA বেটা) — এখনই ইনস্টল করুন, উন্নয়ন চলছে।',
+              'MyLaws App (PWA Beta) — Try Today While We Build.'
+            )}
           </h1>
 
-          {/* Description */}
           <p className="font-hind text-base sm:text-lg text-secondary-light leading-relaxed max-w-2xl mx-auto">
-            {lang === 'bn' ? content.meta.descriptionBn : content.meta.descriptionEn}
+            {t(
+              `আমাদের পূর্ণাঙ্গ অফলাইন মোবাইল ও ডেস্কটপ অ্যাপের ${progressPercent}% কাজ সম্পন্ন হয়েছে এবং এটি এখনো ডেভেলপিং পর্যায়ে রয়েছে। তবে আপনি এখনই নিচে থেকে MyLaws PWA (বেটা) ইনস্টল করে এআই সহকারী, ১,০৪৬টি আইন ও A4 PDF ড্রাফট স্টুডিও ব্যবহার করতে পারবেন।`,
+              `Our full offline-first app is currently ${progressPercent}% built and in active development. You can install the MyLaws PWA (Beta) right now to use the Legal Assistant, 1,046 statutes, and Bangla PDF Draft Studio on phone or desktop.`
+            )}
           </p>
 
-          {/* Actions */}
+          {/* Primary PWA Beta Install & Roadmap Actions */}
           <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3.5">
-            <Link
-              href="/ask"
-              className="bracket-btn inline-flex items-center justify-center gap-2.5 px-7 py-3.5 text-xs sm:text-sm font-bold tracking-wider text-center"
-            >
-              <Sparkles className="h-4 w-4 text-accent-light" />
-              <span>
-                {lang === 'bn'
-                  ? content.meta.primaryCtaBn
-                  : content.meta.primaryCtaEn}
-              </span>
-              <ArrowRight className="h-4 w-4 ml-1" />
-            </Link>
+            {isInstalled ? (
+              <Link
+                href="/ask"
+                className="bracket-btn inline-flex items-center justify-center gap-2.5 px-7 py-3.5 text-xs sm:text-sm font-bold tracking-wider text-center"
+              >
+                <CheckCircle2 className="h-4 w-4 text-emerald-700" />
+                <span>{t('ইনস্টল সম্পন্ন · অ্যাপ চালু করুন', 'PWA Installed · Launch App')}</span>
+                <ArrowRight className="h-4 w-4 ml-1" />
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={handleInstallPwa}
+                className="bracket-btn inline-flex items-center justify-center gap-2.5 px-7 py-3.5 text-xs sm:text-sm font-bold tracking-wider text-center cursor-pointer"
+              >
+                <MonitorDown className="h-4 w-4 text-accent-light" />
+                <span>{t('PWA অ্যাপ ইনস্টল করুন (বেটা)', 'Install PWA App (Beta)')}</span>
+                <span className="px-1.5 py-0.5 rounded bg-accent-light/15 text-accent-light text-[10px] font-mono">
+                  BETA
+                </span>
+              </button>
+            )}
 
             <a
               href="#progress"
               onClick={scrollToProgress}
               className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl border border-border-light/90 bg-surface-light hover:bg-surface-cardLight text-secondary-light hover:text-primary-light text-xs sm:text-sm font-semibold transition-all shadow-sm"
             >
-              <span>
-                {lang === 'bn'
-                  ? content.meta.secondaryCtaBn
-                  : content.meta.secondaryCtaEn}
-              </span>
+              <span>{t(`উন্নয়ন অগ্রগতি (${progressPercent}%) দেখুন`, `View Progress (${progressPercent}%)`)}</span>
               <ChevronDown className="h-4 w-4" />
             </a>
           </div>
 
-          {/* 3 Fast Value Highlights */}
+          {installFeedback && (
+            <div className="max-w-xl mx-auto rounded-xl border border-accent-light/30 bg-surface-cardLight px-4 py-2.5 text-xs text-primary-light font-hind shadow-2xs animate-in fade-in duration-200">
+              {installFeedback}
+            </div>
+          )}
+
+          {/* 3 Honest Value Highlights */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-4 max-w-3xl mx-auto text-left">
             <div className="p-4 rounded-2xl bg-surface-light border border-border-light/80 text-xs font-hind space-y-1 shadow-xs hover:border-accent-light/50 hover:-translate-y-0.5 hover:shadow-sm transition-all duration-300">
-              <span className="font-bold text-primary-light text-sm block">
-                {t('১০০% অফলাইন প্রস্তুত', '100% Offline')}
+              <span className="font-bold text-primary-light text-sm flex items-center gap-1.5">
+                <MonitorDown className="h-4 w-4 text-accent-light" />
+                <span>{t('ইনস্টলযোগ্য PWA বেটা', 'Installable PWA Beta')}</span>
               </span>
-              <span className="text-secondary-light leading-relaxed">
-                {t('ইন্টারনেট সংযোগ ছাড়াই ১,০৪৬টি ধারার সমাধান', '1,046 verified statutory provisions on-device')}
-              </span>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-surface-light border border-border-light/80 text-xs font-hind space-y-1 shadow-xs hover:border-accent-light/50 hover:-translate-y-0.5 hover:shadow-sm transition-all duration-300">
-              <span className="font-bold text-primary-light text-sm block">
-                {t('যে কোনো কম র‍্যামের ফোনে মসৃণ', 'Any Low-RAM Phone')}
-              </span>
-              <span className="text-secondary-light leading-relaxed">
-                {t('১ জিবি বা ২ জিবি সাধারণ বাজেট ফোনেও দ্রুত চলে', 'Runs smoothly on budget 1 GB / 2 GB RAM phones')}
+              <span className="text-secondary-light leading-relaxed block">
+                {t(
+                  'Android, iOS ও Windows/Mac-এ অ্যাপ স্টোর ছাড়াই সরাসরি ইনস্টলযোগ্য',
+                  'Install directly on Android, iOS, or Desktop with zero app-store wait'
+                )}
               </span>
             </div>
 
             <div className="p-4 rounded-2xl bg-surface-light border border-border-light/80 text-xs font-hind space-y-1 shadow-xs hover:border-accent-light/50 hover:-translate-y-0.5 hover:shadow-sm transition-all duration-300">
-              <span className="font-bold text-accent-light text-sm block">
-                {t('ইতিমধ্যেই ৪৫% কাজ সম্পন্ন', 'Already 45% Completed')}
+              <span className="font-bold text-primary-light text-sm flex items-center gap-1.5">
+                <Cpu className="h-4 w-4 text-accent-light" />
+                <span>{t('সব ডিভাইসে হালকা', 'Lightweight on Any Device')}</span>
               </span>
-              <span className="text-secondary-light leading-relaxed">
-                {t('মূল অফলাইন ইনডেক্স সম্পন্ন, দ্রুত রিলিজের পথে', 'Core offline index complete, releasing soon')}
+              <span className="text-secondary-light leading-relaxed block">
+                {t(
+                  '১ জিবি বা ২ জিবি র‍্যামের সাধারণ বাজেট ফোনেও মসৃণ চলে',
+                  'Engineered to stay fast on budget 1 GB / 2 GB RAM phones'
+                )}
+              </span>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-surface-light border border-border-light/80 text-xs font-hind space-y-1 shadow-xs hover:border-accent-light/50 hover:-translate-y-0.5 hover:shadow-sm transition-all duration-300">
+              <span className="font-bold text-accent-light text-sm flex items-center gap-1.5">
+                <Activity className="h-4 w-4 text-accent-light" />
+                <span>{t(`উন্নয়ন পর্যায়: ${progressPercent}% সম্পন্ন`, `Developing Stage: ${progressPercent}%`)}</span>
+              </span>
+              <span className="text-secondary-light leading-relaxed block">
+                {t(
+                  'মূল অ্যাপ ও কর্পাস প্রস্তুত; অফলাইন এআই সিঙ্ক এখনো তৈরি হচ্ছে',
+                  'Core app & corpus ready; full offline local AI sync is still in progress'
+                )}
               </span>
             </div>
           </div>
-
         </section>
 
         {/* ========================================================================= */}
-        {/* SECTION 2: DEVELOPMENT PROGRESS - CONFIDENT 45% STATUS                   */}
+        {/* SECTION 2: PWA BETA INSTALLER & HONEST BETA SCOPE MATRIX                 */}
+        {/* ========================================================================= */}
+        <section
+          id="pwa-beta-hub"
+          aria-labelledby="pwa-hub-heading"
+          className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-12 gap-6"
+        >
+          {/* Left: PWA Beta Install & Offline Pack Cache Card */}
+          <div className="lg:col-span-7 p-6 sm:p-7 rounded-3xl border border-border-light/90 bg-surface-light shadow-sm space-y-5">
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-cinzel font-bold uppercase tracking-wider text-accent-light">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>{t('PWA বেটা ইনস্টলেশন', 'PWA BETA INSTALLATION')}</span>
+                </div>
+                <h2 id="pwa-hub-heading" className="font-anek text-xl sm:text-2xl font-extrabold text-primary-light">
+                  {t('আপনার ডিভাইসে অ্যাপ হিসেবে ইনস্টল করুন', 'Install as an App on Your Device')}
+                </h2>
+              </div>
+
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/15 border border-amber-600/30 text-amber-950 font-hind">
+                <FlaskConical className="h-3 w-3 text-amber-700" />
+                <span>{t('বেটা সংস্করণ', 'Beta Build')}</span>
+              </span>
+            </div>
+
+            {/* Live PWA Readiness Status Row */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs font-hind">
+              <div className="p-3 rounded-xl bg-surface-cardLight border border-border-light/80 flex items-center justify-between sm:flex-col sm:items-start gap-1">
+                <span className="text-secondary-light text-[11px]">{t('অ্যাপ ম্যানিফেস্ট', 'Web Manifest')}</span>
+                <span className="inline-flex items-center gap-1 font-bold text-emerald-700">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <span>{t('প্রস্তুত', 'Ready')}</span>
+                </span>
+              </div>
+
+              <div className="p-3 rounded-xl bg-surface-cardLight border border-border-light/80 flex items-center justify-between sm:flex-col sm:items-start gap-1">
+                <span className="text-secondary-light text-[11px]">{t('সার্ভিস ওয়ার্কার', 'Service Worker')}</span>
+                <span
+                  className={`inline-flex items-center gap-1 font-bold ${
+                    swStatus === 'ready'
+                      ? 'text-emerald-700'
+                      : swStatus === 'checking'
+                      ? 'text-amber-700'
+                      : 'text-secondary-light'
+                  }`}
+                >
+                  {swStatus === 'ready' ? (
+                    <>
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <span>{t('সক্রিয়', 'Active')}</span>
+                    </>
+                  ) : swStatus === 'checking' ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>{t('যাচাই হচ্ছে', 'Checking')}</span>
+                    </>
+                  ) : (
+                    <span>{t('সীমিত', 'Limited')}</span>
+                  )}
+                </span>
+              </div>
+
+              <div className="p-3 rounded-xl bg-surface-cardLight border border-border-light/80 flex items-center justify-between sm:flex-col sm:items-start gap-1">
+                <span className="text-secondary-light text-[11px]">{t('অফলাইন কর্পাস ক্যাশ', 'Offline Corpus Cache')}</span>
+                <span
+                  className={`inline-flex items-center gap-1 font-bold ${
+                    offlinePackCached ? 'text-emerald-700' : 'text-amber-800'
+                  }`}
+                >
+                  {offlinePackCached ? (
+                    <>
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <span>{t('সংরক্ষিত', 'Cached')}</span>
+                    </>
+                  ) : (
+                    <>
+                      <WifiOff className="h-3.5 w-3.5" />
+                      <span>{t('ক্যাশ বাকি', 'Not Cached')}</span>
+                    </>
+                  )}
+                </span>
+              </div>
+            </div>
+
+            {/* Platform Tabs for Step-by-Step Install */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                {[
+                  { id: 'android' as const, label: 'Android (Chrome)', icon: Smartphone },
+                  { id: 'ios' as const, label: 'iPhone / iPad (Safari)', icon: Smartphone },
+                  { id: 'desktop' as const, label: 'Desktop (Chrome / Edge)', icon: Laptop },
+                ].map((tab) => {
+                  const TabIcon = tab.icon;
+                  const active = guidePlatform === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setGuidePlatform(tab.id)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                        active
+                          ? 'border-accent-light bg-accent-light/10 text-accent-light'
+                          : 'border-border-light bg-surface-cardLight text-secondary-light hover:text-primary-light'
+                      }`}
+                    >
+                      <TabIcon className="h-3.5 w-3.5" />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="p-4 rounded-2xl bg-surface-cardLight border border-border-light/80 space-y-2.5 text-xs font-hind">
+                {guidePlatform === 'android' && (
+                  <>
+                    <p className="font-bold text-primary-light">
+                      {t('অ্যান্ড্রয়েড ফোনে ইনস্টল করার ধাপ (Chrome / Edge):', 'Install on Android (Chrome / Edge):')}
+                    </p>
+                    <ol className="list-decimal list-inside space-y-1.5 text-secondary-light leading-relaxed">
+                      <li>
+                        {t(
+                          'উপরে "PWA অ্যাপ ইনস্টল করুন (বেটা)" বাটনে চাপুন — ব্রাউজার সমর্থন করলে সরাসরি পপ-আপ আসবে।',
+                          'Tap "Install PWA App (Beta)" above if prompted, or open the browser menu.'
+                        )}
+                      </li>
+                      <li className="flex items-start gap-1">
+                        <span>
+                          {t(
+                            'অথবা Chrome-এর ডান দিকের মেনু (⋮) খুলে "Add to Home screen" বা "Install app" নির্বাচন করুন।',
+                            'Tap the three-dot menu (⋮) in Chrome and select "Install app" or "Add to Home screen".'
+                          )}
+                        </span>
+                      </li>
+                      <li>
+                        {t(
+                          'হোম স্ক্রিন থেকে যেকোনো নেটিভ অ্যাপের মতো MyLaws (Beta) চালু করুন।',
+                          'Launch MyLaws (Beta) from your home screen in standalone app mode.'
+                        )}
+                      </li>
+                    </ol>
+                  </>
+                )}
+
+                {guidePlatform === 'ios' && (
+                  <>
+                    <p className="font-bold text-primary-light">
+                      {t('আইফোন বা আইপ্যাডে ইনস্টল করার ধাপ (Safari):', 'Install on iPhone / iPad (Safari):')}
+                    </p>
+                    <ol className="list-decimal list-inside space-y-1.5 text-secondary-light leading-relaxed">
+                      <li>
+                        {t(
+                          'এই পেজটি Safari ব্রাউজারে খুলুন।',
+                          'Open this page in Safari on iOS/iPadOS.'
+                        )}
+                      </li>
+                      <li className="inline-flex items-center gap-1 flex-wrap">
+                        <Share className="h-3.5 w-3.5 text-accent-light inline" />
+                        <span>
+                          {t(
+                            'নিচের Share আইকনে ট্যাপ করে নিচে স্ক্রল করুন এবং "Add to Home Screen" চাপুন।',
+                            'Tap the Share icon, scroll down, and tap "Add to Home Screen".'
+                          )}
+                        </span>
+                      </li>
+                      <li>
+                        {t(
+                          'উপরের "Add" বাটনে ট্যাপ করলেই MyLaws বেটা আইকন যুক্ত হবে।',
+                          'Tap "Add" in the top-right to place the MyLaws Beta icon on your home screen.'
+                        )}
+                      </li>
+                    </ol>
+                  </>
+                )}
+
+                {guidePlatform === 'desktop' && (
+                  <>
+                    <p className="font-bold text-primary-light">
+                      {t('কম্পিউটার বা ল্যাপটপে ইনস্টল করার ধাপ (Chrome / Edge):', 'Install on Windows / Mac (Chrome / Edge):')}
+                    </p>
+                    <ol className="list-decimal list-inside space-y-1.5 text-secondary-light leading-relaxed">
+                      <li>
+                        {t(
+                          'উপরের "PWA অ্যাপ ইনস্টল করুন (বেটা)" বাটনে ক্লিক করুন অথবা ব্রাউজারের অ্যাড্রেস বারের ডানদিকে থাকা Install আইকনে ক্লিক করুন।',
+                          'Click "Install PWA App (Beta)" above, or click the Install icon on the right side of the browser address bar.'
+                        )}
+                      </li>
+                      <li>
+                        {t(
+                          '"Install" নিশ্চিত করলে আলাদা ডেস্কটপ অ্যাপ উইন্ডো হিসেবে MyLaws খুলে যাবে।',
+                          'Confirm "Install" to run MyLaws in its own dedicated desktop window.'
+                        )}
+                      </li>
+                    </ol>
+                  </>
+                )}
+
+                {/* Action row inside PWA Hub */}
+                <div className="pt-2 border-t border-border-light/60 flex flex-wrap items-center justify-between gap-2.5">
+                  <button
+                    type="button"
+                    disabled={cachingPack}
+                    onClick={cacheOfflinePack}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-accent-light/40 bg-accent-light/10 hover:bg-accent-light/20 text-accent-light text-xs font-bold transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    {cachingPack ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : offlinePackCached ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {cachingPack
+                        ? t('অফলাইন প্যাক ক্যাশ হচ্ছে...', 'Caching Offline Pack...')
+                        : offlinePackCached
+                        ? t('অফলাইন কর্পাস ক্যাশ হালনাগাদ করুন', 'Refresh Offline Corpus Cache')
+                        : t('অফলাইন কর্পাস ক্যাশ করুন (~৪.৩ MB)', 'Pre-Cache Offline Corpus (~4.3 MB)')}
+                    </span>
+                  </button>
+
+                  {canInstallPrompt && !isInstalled && (
+                    <button
+                      type="button"
+                      onClick={handleInstallPwa}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent-light text-white text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer"
+                    >
+                      <MonitorDown className="h-3.5 w-3.5" />
+                      <span>{t('এখনই ইনস্টল করুন', 'Install Now')}</span>
+                    </button>
+                  )}
+
+                  {installOutcome === 'accepted' && (
+                    <span className="text-[11px] font-semibold text-emerald-700">
+                      {t('ইনস্টল সম্পন্ন হয়েছে!', 'Successfully installed!')}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Honest Beta Scope vs Still Developing (45%) */}
+          <div className="lg:col-span-5 p-6 sm:p-7 rounded-3xl border border-border-light/90 bg-surface-light shadow-sm flex flex-col justify-between space-y-5">
+            <div className="space-y-4">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-cinzel font-bold uppercase tracking-wider text-accent-light">
+                  <MoreVertical className="h-3.5 w-3.5" />
+                  <span>{t('বেটা ও উন্নয়ন স্বচ্ছতা', 'BETA TRANSPARENCY')}</span>
+                </div>
+                <h3 className="font-anek text-xl font-extrabold text-primary-light">
+                  {t('বেটায় এখন কী কী কাজ করে ও কী তৈরি হচ্ছে', 'What Works in Beta vs. In Progress')}
+                </h3>
+              </div>
+
+              {/* Works Now in Beta */}
+              <div className="p-4 rounded-2xl bg-emerald-500/8 border border-emerald-700/20 space-y-2 text-xs font-hind">
+                <p className="font-bold text-emerald-900 flex items-center gap-1.5">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
+                  <span>{t('এখনই ব্যবহারযোগ্য (PWA বেটা)', 'Working Today (PWA Beta)')}</span>
+                </p>
+                <ul className="space-y-1.5 text-emerald-950/90 pl-1">
+                  <li>• {t('এআই আইনি সহকারী, কথোপকথনের ইতিহাস ও ক্লাউড সিঙ্ক', 'Bilingual AI Legal Assistant & Conversation History')}</li>
+                  <li>• {t('১,০৪৬টি যাচাইকৃত আইনি ধারা ও ১৩০+ আইনজীবী ডিরেক্টরি', '1,046 Verified Statutes & 130+ Advocate Directory')}</li>
+                  <li>• {t('১০টি বাংলা আইনি খসড়া ও প্রিন্ট-রেডি A4 PDF ডাউনলোড', '10 Bangla Legal Templates & A4 PDF Export')}</li>
+                  <li>• {t('অ্যাপ-স্টাইল ইনস্টল ও মূল রুট/কর্পাস ক্যাশিং', 'Standalone App Shell & Pre-cached Legal Pack')}</li>
+                </ul>
+              </div>
+
+              {/* Still Developing (45%) */}
+              <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-700/25 space-y-2 text-xs font-hind">
+                <p className="font-bold text-amber-950 flex items-center gap-1.5">
+                  <Clock className="h-4 w-4 text-amber-800 shrink-0" />
+                  <span>{t(`উন্নয়ন পর্যায়ে (${progressPercent}% সম্পন্ন)`, `In Development (${progressPercent}% Complete)`)}</span>
+                </p>
+                <ul className="space-y-1.5 text-amber-950/90 pl-1">
+                  <li>• {t('শতভাগ ইন্টারনেট ছাড়া অন-ডিভাইস এআই প্রশ্নোত্তর ইঞ্জিন', 'Full offline on-device query engine without internet')}</li>
+                  <li>• {t('নতুন গেজেট ও সংশোধনীর স্বয়ংক্রিয় ব্যাকগ্রাউন্ড সিঙ্ক', 'Automatic background gazette sync & conflict resolution')}</li>
+                  <li>• {t('চূড়ান্ত নেটিভ লো-র‍্যাম অ্যান্ড্রয়েড রিলিজ (Play Store / APK)', 'Final native low-RAM Android release optimization')}</li>
+                </ul>
+              </div>
+            </div>
+
+            <Link
+              href="/ask"
+              className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border border-border-light bg-surface-cardLight hover:border-accent-light text-xs font-bold text-primary-light transition-all"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-accent-light" />
+              <span>{t('এখনই ওয়েব/বেটা সহকারী খুলুন', 'Open Assistant Now')}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </section>
+
+        {/* ========================================================================= */}
+        {/* SECTION 3: DEVELOPMENT PROGRESS - HONEST 45% STATUS                       */}
         {/* ========================================================================= */}
         <section
           id="progress"
@@ -259,14 +657,10 @@ export default function ApplicationPage() {
               id="progress-heading"
               className="font-anek text-2xl sm:text-3xl font-extrabold text-primary-light"
             >
-              {lang === 'bn'
-                ? content.progress.headingBn
-                : content.progress.headingEn}
+              {lang === 'bn' ? content.progress.headingBn : content.progress.headingEn}
             </h2>
             <p className="font-hind text-sm text-secondary-light leading-relaxed max-w-3xl">
-              {lang === 'bn'
-                ? content.progress.subheadingBn
-                : content.progress.subheadingEn}
+              {lang === 'bn' ? content.progress.subheadingBn : content.progress.subheadingEn}
             </p>
           </div>
 
@@ -274,7 +668,7 @@ export default function ApplicationPage() {
           <div className="space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 sm:gap-4">
               <span className="text-xs sm:text-sm font-semibold text-primary-light font-hind">
-                {t('সামগ্রিক উন্নয়ন অগ্রগতি (Already Completed)', 'Overall development progress (Already Completed)')}
+                {t('সামগ্রিক উন্নয়ন অগ্রগতি (উন্নয়ন পর্যায়)', 'Overall development progress (Developing Stage)')}
               </span>
               <span className="text-lg sm:text-2xl font-bold font-anek text-accent-light shrink-0">
                 {lang === 'bn'
@@ -290,8 +684,8 @@ export default function ApplicationPage() {
               aria-valuemax={100}
               aria-label={
                 lang === 'bn'
-                  ? `অ্যান্ড্রয়েড অ্যাপের সামগ্রিক উন্নয়ন অগ্রগতি ইতিমধ্যেই ${progressPercent} শতাংশ সম্পন্ন`
-                  : `Android app overall development progress: already ${progressPercent} percent completed`
+                  ? `অফলাইন অ্যাপের সামগ্রিক উন্নয়ন অগ্রগতি ইতিমধ্যেই ${progressPercent} শতাংশ সম্পন্ন`
+                  : `Offline app overall development progress: already ${progressPercent} percent completed`
               }
               className="h-3.5 w-full bg-border-light/50 rounded-full overflow-hidden p-0.5 border border-border-light/70 shadow-inner"
             >
@@ -303,9 +697,7 @@ export default function ApplicationPage() {
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-secondary-light font-hind">
               <p className="font-medium text-primary-light/90">
-                {lang === 'bn'
-                  ? content.progress.estimateNoteBn
-                  : content.progress.estimateNoteEn}
+                {lang === 'bn' ? content.progress.estimateNoteBn : content.progress.estimateNoteEn}
               </p>
               {content.progress.lastUpdated && (
                 <p className="shrink-0 font-medium text-secondary-light">
@@ -353,9 +745,7 @@ export default function ApplicationPage() {
                     </span>
                   </div>
                   <p className="font-hind text-xs text-secondary-light leading-relaxed">
-                    {lang === 'bn'
-                      ? milestone.descriptionBn
-                      : milestone.descriptionEn}
+                    {lang === 'bn' ? milestone.descriptionBn : milestone.descriptionEn}
                   </p>
                 </div>
               );
@@ -364,7 +754,7 @@ export default function ApplicationPage() {
         </section>
 
         {/* ========================================================================= */}
-        {/* SECTION 3: WHAT PEOPLE WILL GAIN FROM THE APP                            */}
+        {/* SECTION 4: WHAT PEOPLE WILL GAIN FROM THE APP                             */}
         {/* ========================================================================= */}
         <section aria-labelledby="benefits-heading" className="space-y-8">
           <div className="space-y-2 text-center max-w-2xl mx-auto">
@@ -372,14 +762,10 @@ export default function ApplicationPage() {
               id="benefits-heading"
               className="font-anek text-2xl sm:text-3xl font-extrabold text-primary-light"
             >
-              {lang === 'bn'
-                ? content.benefits.headingBn
-                : content.benefits.headingEn}
+              {lang === 'bn' ? content.benefits.headingBn : content.benefits.headingEn}
             </h2>
             <p className="font-hind text-sm text-secondary-light leading-relaxed">
-              {lang === 'bn'
-                ? content.benefits.subheadingBn
-                : content.benefits.subheadingEn}
+              {lang === 'bn' ? content.benefits.subheadingBn : content.benefits.subheadingEn}
             </p>
           </div>
 
@@ -414,7 +800,7 @@ export default function ApplicationPage() {
         </section>
 
         {/* ========================================================================= */}
-        {/* SECTION 4: FREQUENTLY ASKED QUESTIONS                                    */}
+        {/* SECTION 5: FREQUENTLY ASKED QUESTIONS                                     */}
         {/* ========================================================================= */}
         <section aria-labelledby="faq-heading" className="space-y-6">
           <div className="space-y-2">
@@ -437,9 +823,7 @@ export default function ApplicationPage() {
                 className="group rounded-2xl border border-border-light/80 bg-surface-light p-4 sm:p-5 transition-all open:bg-surface-cardLight"
               >
                 <summary className="flex items-center justify-between gap-4 cursor-pointer list-none font-anek text-sm sm:text-base font-bold text-primary-light">
-                  <span>
-                    {lang === 'bn' ? faq.questionBn : faq.questionEn}
-                  </span>
+                  <span>{lang === 'bn' ? faq.questionBn : faq.questionEn}</span>
                   <ChevronDown className="h-4 w-4 text-secondary-light group-open:rotate-180 transition-transform shrink-0" />
                 </summary>
                 <div className="pt-3 border-t border-border-light/40 mt-3 font-hind text-xs sm:text-sm text-secondary-light leading-relaxed">
@@ -451,7 +835,7 @@ export default function ApplicationPage() {
         </section>
 
         {/* ========================================================================= */}
-        {/* SECTION 5: FINAL CTA BANNER (USE ONLINE ASSISTANT TODAY)                 */}
+        {/* SECTION 6: FINAL CTA BANNER                                               */}
         {/* ========================================================================= */}
         <section
           aria-labelledby="cta-heading"
@@ -466,39 +850,40 @@ export default function ApplicationPage() {
               id="cta-heading"
               className="font-anek text-2xl sm:text-3xl font-extrabold text-primary-light"
             >
-              {lang === 'bn'
-                ? content.finalCta.headingBn
-                : content.finalCta.headingEn}
+              {lang === 'bn' ? content.finalCta.headingBn : content.finalCta.headingEn}
             </h2>
             <p className="font-hind text-xs sm:text-sm text-secondary-light leading-relaxed">
-              {lang === 'bn'
-                ? content.finalCta.descriptionBn
-                : content.finalCta.descriptionEn}
+              {lang === 'bn' ? content.finalCta.descriptionBn : content.finalCta.descriptionEn}
             </p>
           </div>
 
-          <div className="pt-2">
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+            {!isInstalled && (
+              <button
+                type="button"
+                onClick={handleInstallPwa}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl border border-accent-light/40 bg-accent-light/10 hover:bg-accent-light/20 text-accent-light text-xs sm:text-sm font-bold transition-all cursor-pointer"
+              >
+                <MonitorDown className="h-4 w-4" />
+                <span>{t('PWA বেটা ইনস্টল করুন', 'Install PWA Beta')}</span>
+              </button>
+            )}
             <Link
               href="/ask"
               className="bracket-btn inline-flex items-center justify-center gap-2.5 px-7 py-3.5 text-xs sm:text-sm font-bold tracking-wider"
             >
-              <span>
-                {lang === 'bn' ? content.finalCta.ctaBn : content.finalCta.ctaEn}
-              </span>
+              <span>{lang === 'bn' ? content.finalCta.ctaBn : content.finalCta.ctaEn}</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
         </section>
 
         {/* ========================================================================= */}
-        {/* SECTION 6: TECHNICAL SPECIFICATIONS & DEVICE COMPATIBILITY               */}
+        {/* SECTION 7: TECHNICAL SPECIFICATIONS & EXPERIMENTAL DEVELOPER APK PREVIEW  */}
         {/* ========================================================================= */}
         {content.experimentalRelease.enabled && (
           <section aria-labelledby="tech-details-heading" className="pt-4">
-            <details
-              className="group border border-border-light/90 rounded-3xl bg-surface-light/80 p-5 sm:p-7 transition-all open:bg-surface-light open:shadow-sm"
-              open
-            >
+            <details className="group border border-border-light/90 rounded-3xl bg-surface-light/80 p-5 sm:p-7 transition-all open:bg-surface-light open:shadow-sm">
               <summary className="flex items-center justify-between gap-4 cursor-pointer list-none select-none">
                 <div className="flex items-center gap-2.5 flex-wrap">
                   <div className="h-8 w-8 rounded-lg bg-accent-light/10 border border-accent-light/20 flex items-center justify-center text-accent-light shrink-0">
@@ -510,45 +895,46 @@ export default function ApplicationPage() {
                       className="font-cinzel text-xs sm:text-sm font-bold uppercase tracking-wider text-primary-light group-hover:text-accent-light transition-colors"
                     >
                       {t(
-                        'কারিগরি তথ্য ও ডিভাইস সামঞ্জস্যতা (Device Compatibility & Tech Specs)',
-                        'Technical Specifications & Hardware Compatibility'
+                        'কারিগরি তথ্য ও পরীক্ষামূলক অ্যান্ড্রয়েড প্রিভিউ (Developer APK)',
+                        'Technical Specs & Experimental Developer Preview APK'
                       )}
                     </span>
                     <span className="block text-[11px] text-secondary-light font-hind">
-                      {t('নভেম্বর ২০২৬ অডিট · ১,০৪৬ ধারা, ৪৯ আইন ও ১০ ড্রাফট ইঞ্জিন স্পেসিফিকেশন', 'November 2026 Audit · 1,046 provisions, 49 statutes & 10 draft engine specifications')}
+                      {t(
+                        'নভেম্বর ২০২৬ অডিট · ১,০৪৬ ধারা, ৪৯ আইন ও ১০ ড্রাফট ইঞ্জিন স্পেসিফিকেশন',
+                        'November 2026 Audit · 1,046 provisions, 49 statutes & 10 draft engine specifications'
+                      )}
                     </span>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <div className="hidden sm:inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-800 text-[11px] font-medium">
+                  <div className="hidden sm:inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-900 text-[11px] font-medium">
                     <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-600"></span>
                     </span>
-                    <span>{t('ভেরিফাইড অফলাইন ইঞ্জিন', 'Verified Offline Engine')}</span>
+                    <span>{t('ডেভেলপার প্রিভিউ', 'Developer Preview')}</span>
                   </div>
                   <ChevronDown className="h-5 w-5 text-secondary-light group-open:rotate-180 transition-transform duration-200" />
                 </div>
               </summary>
 
               <div className="pt-6 mt-5 border-t border-border-light/70 space-y-6 text-xs font-hind">
-                
                 {/* Advisory / Architecture Note */}
                 <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/70 border border-amber-300/80 text-amber-950 space-y-2 shadow-xs">
                   <div className="flex items-center gap-2 font-bold text-xs sm:text-sm text-amber-900">
                     <AlertTriangle className="h-4 w-4 text-amber-800 shrink-0" />
                     <span>
                       {t(
-                        'স্বল্প মেমোরি ও শতভাগ অফলাইন আর্কিটেকচার অডিট নোট',
-                        'Low-Memory & 100% Offline Architecture Audit Note'
+                        'স্বল্প মেমোরি ও অফলাইন আর্কিটেকচার নোট (উন্নয়ন পর্যায়)',
+                        'Low-Memory & Offline Architecture Note (Developing Stage)'
                       )}
                     </span>
                   </div>
                   <p className="leading-relaxed text-xs text-amber-900/90 font-hind">
                     {t(
-                      'MyLaws অ্যান্ড্রয়েড অ্যাপটি বিশেষভাবে অপটিমাইজ করা হয়েছে যাতে কোনো দামি ফোন বা অতিরিক্ত র‍্যাম ছাড়াই কমদামি ডিভাইসে শতভাগ অফলাইনে কাজ করতে পারে। নভেম্বর ২০২৬ অডিট অনুযায়ী মোট ১,০৪৬টি সংবিধিবদ্ধ ধারা, ৪৯টি আইন এবং ১০টি স্ট্যান্ডার্ডাইজড ড্রাফট টেমপ্লেট সম্পূর্ণ ডিভাইসে প্রি-ইনডেক্সড রয়েছে।',
-                      'The MyLaws Android application is engineered for zero-lag execution on budget low-RAM devices without cloud dependency. The November 2026 legal corpus packages 1,046 statutory provisions across 49 Bangladesh statutes and 10 standardized legal draft templates fully pre-indexed on-device.'
+                      'MyLaws অ্যান্ড্রয়েড অ্যাপটি ১/২ জিবি র‍্যামের কমদামি ডিভাইসের জন্য বিশেষভাবে তৈরি হচ্ছে (বর্তমানে ৪৫% সম্পন্ন)। সাধারণ ব্যবহারকারীদের জন্য উপরের PWA বেটা ইনস্টলার ব্যবহার করাই সবচেয়ে সহজ, আর নিচের APK-টি শুধুমাত্র প্রাথমিক পরীক্ষকদের জন্য।',
+                      'The native MyLaws Android build is engineered for low-RAM devices (currently 45% complete). Everyday users are encouraged to install the PWA Beta above, while the APK below is an early developer preview.'
                     )}
                   </p>
                 </div>
@@ -563,7 +949,7 @@ export default function ApplicationPage() {
                         <span>{t('আইনি ডাটাবেজ ও ড্রাফট ইঞ্জিন', 'Legal Corpus & Draft Engine')}</span>
                       </span>
                       <span className="px-2 py-0.5 rounded-md bg-accent-light/10 text-accent-light font-mono text-[10px] font-bold">
-                        v2026.11.01
+                        v2026.11.26
                       </span>
                     </div>
                     <p className="text-secondary-light leading-relaxed text-xs">
@@ -581,9 +967,6 @@ export default function ApplicationPage() {
                       </span>
                       <span className="px-2 py-0.5 rounded-md bg-surface-light border border-border-light text-[10px] font-semibold text-secondary-light">
                         {t('১০টি ড্রাফট', '10 Drafts')}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md bg-surface-light border border-border-light text-[10px] font-semibold text-secondary-light">
-                        {t('গেজেট সাইটেশন', 'Official Gazette')}
                       </span>
                     </div>
                   </div>
@@ -605,17 +988,6 @@ export default function ApplicationPage() {
                         'In-device SQLite Room DB with FTS-BM25 full-text indexing. Delivers sub-50ms query responses without internet or remote server pings.'
                       )}
                     </p>
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      <span className="px-2 py-0.5 rounded-md bg-surface-light border border-border-light text-[10px] font-semibold text-secondary-light">
-                        {t('০ মি.সে. নেটওয়ার্ক ল্যাগ', '0ms Network Lag')}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md bg-surface-light border border-border-light text-[10px] font-semibold text-secondary-light">
-                        {t('২.৫ MB ডেটা প্যাক', '2.5 MB DB Size')}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md bg-surface-light border border-border-light text-[10px] font-semibold text-secondary-light">
-                        {t('সম্পূর্ণ অফলাইন', '100% Offline')}
-                      </span>
-                    </div>
                   </div>
 
                   {/* Pillar 3: Hardware Compatibility & RAM */}
@@ -631,20 +1003,9 @@ export default function ApplicationPage() {
                     </div>
                     <p className="text-secondary-light leading-relaxed text-xs">
                       {lang === 'bn'
-                        ? 'সুপার-লাইটওয়েট মেমোরি টিউনিং: ১ জিবি ও ২ জিবি র‍্যামের স্বল্পমূল্যের বাজেট ফোনেও (Android Go) মসৃণ চলবে (এবং ৪ জিবি/৮ জিবি সব ফোনে)।'
+                        ? 'সুপার-লাইটওয়েট মেমোরি টিউনিং: ১ জিবি ও ২ জিবি র‍্যামের স্বল্পমূল্যের বাজেট ফোনেও (Android Go) মসৃণ চলবে।'
                         : content.experimentalRelease.manifest.recommendedRam}
                     </p>
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      <span className="px-2 py-0.5 rounded-md bg-surface-light border border-border-light text-[10px] font-semibold text-secondary-light">
-                        {t('ন্যূনতম: Android 8.0 (API 26)', 'Min: Android 8.0 (API 26)')}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md bg-surface-light border border-border-light text-[10px] font-semibold text-secondary-light">
-                        {t('টার্গেট: Android 15 (API 35)', 'Target: Android 15 (API 35)')}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md bg-surface-light border border-border-light text-[10px] font-semibold text-secondary-light">
-                        &lt; 45 MB RSS Memory
-                      </span>
-                    </div>
                   </div>
 
                   {/* Pillar 4: Privacy & Cryptographic Verification */}
@@ -658,12 +1019,6 @@ export default function ApplicationPage() {
                         Zero Telemetry
                       </span>
                     </div>
-                    <p className="text-secondary-light leading-relaxed text-xs">
-                      {t(
-                        'কোনো ক্লাউড ট্র্যাকিং নেই। আপনার ব্যক্তিগত তথ্যের খসড়া ও আইনি অনুসন্ধান সম্পূর্ণ আপনার ডিভাইসেই থাকে। প্যাকেজটি ক্রিপ্টোগ্রাফিকভাবে স্বাক্ষরিত।',
-                        'Zero cloud analytics or query logging. Personal facts and draft files remain strictly on handset. Binaries are cryptographically verified.'
-                      )}
-                    </p>
                     <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-surface-light border border-border-light/70 font-mono text-[10px] text-primary-light">
                       <span className="truncate">
                         SHA-256: {content.experimentalRelease.manifest.sha256Checksum?.substring(0, 24)}...
@@ -672,7 +1027,7 @@ export default function ApplicationPage() {
                         type="button"
                         onClick={handleCopyChecksum}
                         aria-label={t('চেকসাম কপি করুন', 'Copy Checksum')}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-cardLight hover:bg-border-light/40 border border-border-light text-secondary-light hover:text-primary-light transition-colors text-[10px] shrink-0 font-hind font-semibold"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-cardLight hover:bg-border-light/40 border border-border-light text-secondary-light hover:text-primary-light transition-colors text-[10px] shrink-0 font-hind font-semibold cursor-pointer"
                       >
                         {copiedChecksum ? (
                           <>
@@ -730,20 +1085,19 @@ export default function ApplicationPage() {
 
                   <a
                     href={content.experimentalRelease.manifest.apkUrl || '#'}
+                    download
                     className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl border border-border-light bg-surface-cardLight hover:bg-bg-light hover:border-accent-light/50 text-secondary-light hover:text-primary-light text-xs font-bold transition-all shadow-xs"
                   >
                     <Download className="h-4 w-4 text-accent-light" />
                     <span>
-                      {t('পরীক্ষামূলক প্রিভিউ ডাউনলোড করুন (~১০.৩ MB)', 'Try experimental preview (~10.3 MB)')}
+                      {t('পরীক্ষামূলক APK প্রিভিউ (~১০.৩ MB)', 'Try Experimental APK (~10.3 MB)')}
                     </span>
                   </a>
                 </div>
-
               </div>
             </details>
           </section>
         )}
-
       </main>
 
       <Footer />

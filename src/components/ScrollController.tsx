@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { useApp } from './AppContext';
-import { ChevronUp, ArrowUp } from 'lucide-react';
+import { ChevronUp } from 'lucide-react';
 
 export function ScrollController() {
-  const { lang, t } = useApp();
+  const { t } = useApp();
+  const pathname = usePathname();
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
 
@@ -34,10 +36,11 @@ export function ScrollController() {
     });
   };
 
-  if (!showScrollTop) return null;
+  // /ask already manages its own scroll button above the bottom composer dock
+  if (!showScrollTop || pathname === '/ask') return null;
 
   return (
-    <div className="no-print fixed bottom-20 right-4 sm:bottom-6 sm:right-6 z-40 transition-all duration-300 animate-in fade-in zoom-in-90">
+    <div className="no-print fixed bottom-24 right-4 sm:bottom-6 sm:right-6 z-40 transition-all duration-300 animate-in fade-in zoom-in-90">
       <button
         onClick={scrollToTop}
         className="group relative flex items-center justify-center h-12 w-12 rounded-full border border-border-light bg-surface-cardLight/95 text-primary-light shadow-lg backdrop-blur-sm hover:border-accent-light hover:bg-surface-light hover:shadow-xl transition-all active:scale-95"

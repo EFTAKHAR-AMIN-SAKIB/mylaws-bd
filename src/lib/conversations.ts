@@ -53,6 +53,16 @@ export function getActiveConversationId(): string | null {
   }
 }
 
+function emitConversationsUpdated(): void {
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.dispatchEvent === 'function' &&
+    typeof CustomEvent === 'function'
+  ) {
+    window.dispatchEvent(new CustomEvent('mylaws:conversations-updated'));
+  }
+}
+
 export function setActiveConversationId(id: string | null): void {
   if (!isClient()) return;
   try {
@@ -123,6 +133,7 @@ export function saveConversation(turns: ChatTurn[], preferredId?: string, prefer
     const trimmed = all.slice(0, MAX_STORED_CONVERSATIONS);
     localStorage.setItem(STORAGE_KEY_CONVERSATIONS, JSON.stringify(trimmed));
     setActiveConversationId(conversationToSave.id);
+    emitConversationsUpdated();
 
     return conversationToSave;
   } catch (err) {
@@ -143,5 +154,29 @@ export function deleteStoredConversation(id: string): void {
     if (getActiveConversationId() === id) {
       setActiveConversationId(null);
     }
+    emitConversationsUpdated();
+  } catch {}
+}
+
+export function deleteMultipleStoredConversations(ids: string[]): void {
+  if (!isClient() || ids.length === 0) return;
+  try {
+    const idSet = new Set(ids);
+    const all = getStoredConversations().filter((c) => !idSet.has(c.id));
+    localStorage.setItem(STORAGE_KEY_CONVERSATIONS, JSON.stringify(all));
+    const activeId = getActiveConversationId();
+    if (activeId && idSet.has(activeId)) {
+      setActiveConversationId(null);
+    }
+    emitConversationsUpdated();
+  } catch {}
+}
+
+export function clearAllStoredConversations(): void {
+  if (!isClient()) return;
+  try {
+    localStorage.removeItem(STORAGE_KEY_CONVERSATIONS);
+    setActiveConversationId(null);
+    emitConversationsUpdated();
   } catch {}
 }

@@ -20,6 +20,7 @@ export default function SourcesPage() {
   const { lang, t } = useApp();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<Category | 'all'>('all');
+  const [sortBy, setSortBy] = useState<'default' | 'act' | 'title'>('default');
   const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 24;
@@ -63,8 +64,18 @@ export default function SourcesPage() {
     return matchesCat && matchesSearch;
   });
 
-  const totalPages = Math.ceil(filteredProvisions.length / PAGE_SIZE) || 1;
-  const paginatedProvisions = filteredProvisions.slice(
+  const sortedProvisions = [...filteredProvisions].sort((a, b) => {
+    if (sortBy === 'act') {
+      return a.act[lang].localeCompare(b.act[lang]);
+    }
+    if (sortBy === 'title') {
+      return a.title[lang].localeCompare(b.title[lang]);
+    }
+    return 0;
+  });
+
+  const totalPages = Math.ceil(sortedProvisions.length / PAGE_SIZE) || 1;
+  const paginatedProvisions = sortedProvisions.slice(
     (currentPage - 1) * PAGE_SIZE,
     currentPage * PAGE_SIZE
   );
@@ -73,7 +84,7 @@ export default function SourcesPage() {
     <div className="min-h-screen flex flex-col bg-bg-light text-primary-light transition-colors bg-parchment-grid">
       <Header />
 
-      <main className="flex-1 py-10 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full space-y-10">
+      <main className="flex-1 py-8 pb-24 sm:py-10 sm:pb-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full space-y-8 sm:space-y-10">
         {/* Header Banner */}
         <div className="space-y-3 max-w-3xl">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-accent-light/10 text-accent-light">
@@ -153,15 +164,31 @@ export default function SourcesPage() {
             ))}
           </div>
 
-          <div className="relative w-full md:w-72">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-secondary-light/60 dark:text-secondary-dark/60" />
-            <input
-              type="text"
-              placeholder={t('আইন বা ধারা খুঁজুন...', 'Search provision...')}
-              value={searchTerm}
-              onChange={(e) => handleSearchChange(e.target.value)}
-              className="w-full text-base sm:text-xs rounded-xl border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark pl-9 pr-3.5 py-2 text-primary-light dark:text-primary-dark focus:border-accent-light dark:focus:border-accent-dark"
-            />
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full md:w-auto">
+            <select
+              value={sortBy}
+              onChange={(e) => {
+                setSortBy(e.target.value as 'default' | 'act' | 'title');
+                setCurrentPage(1);
+              }}
+              aria-label={t('সাজানোর ক্রম', 'Sort provisions')}
+              className="text-base sm:text-xs rounded-xl border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark px-3 py-2 text-primary-light dark:text-primary-dark focus:border-accent-light cursor-pointer"
+            >
+              <option value="default">{t('সাজানো: ডিফল্ট', 'Sort: Default')}</option>
+              <option value="act">{t('আইনের নাম (A-Z)', 'Sort: Act Name')}</option>
+              <option value="title">{t('শিরোনাম (A-Z)', 'Sort: Title')}</option>
+            </select>
+
+            <div className="relative flex-1 md:w-72">
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-secondary-light/60 dark:text-secondary-dark/60" />
+              <input
+                type="text"
+                placeholder={t('আইন বা ধারা খুঁজুন...', 'Search provision...')}
+                value={searchTerm}
+                onChange={(e) => handleSearchChange(e.target.value)}
+                className="w-full text-base sm:text-xs rounded-xl border border-border-light dark:border-border-dark bg-surface-light dark:bg-surface-dark pl-9 pr-3.5 py-2 text-primary-light dark:text-primary-dark focus:border-accent-light dark:focus:border-accent-dark"
+              />
+            </div>
           </div>
         </div>
 

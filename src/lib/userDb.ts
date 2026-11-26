@@ -1,4 +1,4 @@
-import { queryD1 } from './cloudflare';
+import { queryD1, isCloudflareConfigured } from './cloudflare';
 
 export interface VerifiedUser {
   uid: string;
@@ -26,7 +26,66 @@ export interface SavedUserQuery {
   createdAt: string;
 }
 
-export const DEFAULT_DAILY_LIMIT = parseInt(process.env.DAILY_QUERY_LIMIT || '10', 10);
+export function getDailyQueryLimit(): number {
+  const parsed = parseInt(process.env.DAILY_QUERY_LIMIT || '30', 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 30;
+}
+
+export const DEFAULT_DAILY_LIMIT = getDailyQueryLimit();
+
+/**
+ * Current calendar date (YYYY-MM-DD) in Bangladesh Standard Time (Asia/Dhaka, UTC+6)
+ * so daily quota always resets at 12:00 AM Bangladesh Midnight.
+ */
+export function getBangladeshDateKey(date = new Date()): string {
+  try {
+    const formatted = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Dhaka',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(formatted)) {
+      return formatted;
+    }
+  } catch {}
+  // Fallback: UTC + 6 hours
+  const bdTime = new Date(date.getTime() + 6 * 60 * 60 * 1000);
+  return bdTime.toISOString().slice(0, 10);
+}
+
+// In-memory fallback quota & history store when Cloudflare D1 is unconfigured,
+// temporarily unreachable, or running isolated Vitest suites.
+const memoryQuotaStore = new Map<string, { used: number; date: string }>();
+const memoryHistoryStore = new Map<string, SavedUserQuery[]>();
+
+function shouldUseMemoryStore(userId: string): boolean {
+  const isProduction =
+    process.env.NODE_ENV === 'production' ||
+    process.env.VERCEL === '1' ||
+    process.env.VERCEL_ENV === 'production';
+  const isVitest = process.env.VITEST === 'true' && !isProduction;
+  if (isVitest && userId.startsWith('test_uid_')) {
+    return true;
+  }
+  return !isCloudflareConfigured();
+}
+
+function getMemoryQuota(userId: string, limit: number): UserQuotaStatus {
+  const todayStr = getBangladeshDateKey();
+  const entry = memoryQuotaStore.get(userId);
+  const usedToday = entry && entry.date === todayStr ? entry.used : 0;
+  if (!entry || entry.date !== todayStr) {
+    memoryQuotaStore.set(userId, { used: 0, date: todayStr });
+  }
+  const remaining = Math.max(0, limit - usedToday);
+  return {
+    dailyLimit: limit,
+    usedToday,
+    remaining,
+    canQuery: remaining > 0,
+  };
+}
 
 /**
  * Verifies a client-provided Firebase ID token using Google's Identity Toolkit REST API
@@ -39,7 +98,6 @@ export async function verifyFirebaseToken(idToken: string): Promise<VerifiedUser
 
   // CRITICAL PRODUCTION BOUNDARY:
   // In any production or live Vercel environment, ALWAYS reject synthetic test tokens unconditionally.
-  // Even if someone accidentally configures ALLOW_TEST_AUTH=true, production security cannot be bypassed.
   if (isProduction) {
     if (process.env.ALLOW_TEST_AUTH === 'true') {
       console.error('[SECURITY ALERT] ALLOW_TEST_AUTH is set in a production environment! Test auth bypass is strictly blocked.');
@@ -101,7 +159,6 @@ export async function verifyFirebaseToken(idToken: string): Promise<VerifiedUser
 
     if (!res.ok) {
       if (isLocalDevOrTest) {
-        // In local development/testing, if Firebase token expired, decode claims so local testing is never blocked
         try {
           const parts = idToken.split('.');
           if (parts.length === 3) {
@@ -150,18 +207,22 @@ export async function upsertD1User(user: {
   photoURL?: string | null;
   provider?: string | null;
 }): Promise<boolean> {
+  if (shouldUseMemoryStore(user.id)) {
+    return true;
+  }
+
   const now = new Date().toISOString();
-  const dateStr = now.slice(0, 10);
+  const dateStr = getBangladeshDateKey();
 
   const sql = `
     INSERT INTO users (
       id, email, displayName, photoURL, provider, dailyQueryCount, lastQueryDate, totalQueries, createdAt, updatedAt
     ) VALUES (?, ?, ?, ?, ?, 0, ?, 0, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
-      email = coalesce(excluded.email, users.email),
-      displayName = coalesce(excluded.displayName, users.displayName),
-      photoURL = coalesce(excluded.photoURL, users.photoURL),
-      provider = coalesce(excluded.provider, users.provider),
+      email = coalesce(nullif(excluded.email, ''), users.email),
+      displayName = coalesce(nullif(excluded.displayName, ''), users.displayName),
+      photoURL = coalesce(nullif(excluded.photoURL, ''), users.photoURL),
+      provider = coalesce(nullif(excluded.provider, ''), users.provider),
       updatedAt = excluded.updatedAt;
   `;
 
@@ -180,22 +241,30 @@ export async function upsertD1User(user: {
 }
 
 /**
- * Get current quota status for a user from Cloudflare D1
+ * Get current quota status for a user from Cloudflare D1 (with resilient fallback)
  */
 export async function getUserQuotaStatus(
   userId: string,
-  dailyLimit = DEFAULT_DAILY_LIMIT
+  dailyLimit = getDailyQueryLimit()
 ): Promise<UserQuotaStatus> {
+  if (shouldUseMemoryStore(userId)) {
+    return getMemoryQuota(userId, dailyLimit);
+  }
+
   const now = new Date().toISOString();
-  const todayStr = now.slice(0, 10);
+  const todayStr = getBangladeshDateKey();
 
   const rows = await queryD1<any>(
     'SELECT dailyQueryCount, lastQueryDate FROM users WHERE id = ? LIMIT 1',
     [userId]
   );
 
-  if (!rows || rows.length === 0) {
-    // If user not in D1 yet, insert base record
+  // If D1 temporarily failed/timed out, degrade gracefully to in-memory quota tracking
+  if (rows === null) {
+    return getMemoryQuota(userId, dailyLimit);
+  }
+
+  if (rows.length === 0) {
     await upsertD1User({ id: userId });
     return {
       dailyLimit,
@@ -208,7 +277,7 @@ export async function getUserQuotaStatus(
   const row = rows[0];
   let usedToday = Number(row.dailyQueryCount || 0);
 
-  // If last query was on a previous calendar day, reset daily count
+  // Reset daily count when Bangladesh calendar day changes
   if (row.lastQueryDate !== todayStr) {
     usedToday = 0;
     await queryD1(
@@ -241,9 +310,43 @@ export async function consumeQuotaAndRecordQuery(params: {
   allowed: boolean;
   quota: UserQuotaStatus;
 }> {
-  const limit = params.dailyLimit || DEFAULT_DAILY_LIMIT;
-  const currentQuota = await getUserQuotaStatus(params.userId, limit);
+  const limit = params.dailyLimit || getDailyQueryLimit();
+  const now = new Date().toISOString();
+  const todayStr = getBangladeshDateKey();
+  const queryId = crypto.randomUUID();
 
+  if (shouldUseMemoryStore(params.userId)) {
+    const current = getMemoryQuota(params.userId, limit);
+    if (!current.canQuery) {
+      return { allowed: false, quota: current };
+    }
+    const newUsed = current.usedToday + 1;
+    memoryQuotaStore.set(params.userId, { used: newUsed, date: todayStr });
+    const list = memoryHistoryStore.get(params.userId) || [];
+    list.unshift({
+      id: queryId,
+      userId: params.userId,
+      question: params.question.slice(0, 2000),
+      language: params.language,
+      engineProvenance: params.engineProvenance || 'online_workflow',
+      status: params.status || 'ready',
+      responseSnippet: (params.responseSnippet || '').slice(0, 1000),
+      createdAt: now,
+    });
+    memoryHistoryStore.set(params.userId, list.slice(0, 25));
+    const remaining = Math.max(0, limit - newUsed);
+    return {
+      allowed: true,
+      quota: {
+        dailyLimit: limit,
+        usedToday: newUsed,
+        remaining,
+        canQuery: remaining > 0,
+      },
+    };
+  }
+
+  const currentQuota = await getUserQuotaStatus(params.userId, limit);
   if (!currentQuota.canQuery) {
     return {
       allowed: false,
@@ -251,20 +354,42 @@ export async function consumeQuotaAndRecordQuery(params: {
     };
   }
 
-  const now = new Date().toISOString();
-  const todayStr = now.slice(0, 10);
-  const queryId = crypto.randomUUID();
-
-  // Increment user count in D1
-  await queryD1(
+  // Atomically increment user count in D1 only when within daily quota
+  const updateRes = await queryD1(
     `UPDATE users 
-     SET dailyQueryCount = dailyQueryCount + 1, 
+     SET dailyQueryCount = CASE WHEN lastQueryDate = ? THEN dailyQueryCount + 1 ELSE 1 END, 
          totalQueries = totalQueries + 1, 
          lastQueryDate = ?, 
          updatedAt = ? 
-     WHERE id = ?`,
-    [todayStr, now, params.userId]
+     WHERE id = ? AND (lastQueryDate != ? OR dailyQueryCount < ?)
+     RETURNING dailyQueryCount`,
+    [todayStr, todayStr, now, params.userId, todayStr, limit]
   );
+
+  // If D1 update failed/timed out, record in fallback memory store
+  if (updateRes === null) {
+    const mem = getMemoryQuota(params.userId, limit);
+    if (!mem.canQuery) return { allowed: false, quota: mem };
+    const nextUsed = mem.usedToday + 1;
+    memoryQuotaStore.set(params.userId, { used: nextUsed, date: todayStr });
+    const rem = Math.max(0, limit - nextUsed);
+    return {
+      allowed: true,
+      quota: { dailyLimit: limit, usedToday: nextUsed, remaining: rem, canQuery: rem > 0 },
+    };
+  }
+
+  // Concurrent race guard: RETURNING yielded 0 rows because quota hit limit between check & update
+  if (updateRes.length === 0) {
+    const latestQuota = await getUserQuotaStatus(params.userId, limit);
+    return {
+      allowed: false,
+      quota: latestQuota,
+    };
+  }
+
+  const updatedUsed = Number((updateRes[0] as any)?.dailyQueryCount ?? currentQuota.usedToday + 1);
+  const updatedRemaining = Math.max(0, limit - updatedUsed);
 
   // Record question & snippet in user_queries
   await queryD1(
@@ -283,9 +408,6 @@ export async function consumeQuotaAndRecordQuery(params: {
     ]
   );
 
-  const updatedUsed = currentQuota.usedToday + 1;
-  const updatedRemaining = Math.max(0, limit - updatedUsed);
-
   return {
     allowed: true,
     quota: {
@@ -302,8 +424,12 @@ export async function consumeQuotaAndRecordQuery(params: {
  */
 export async function getUserHistoryFromD1(
   userId: string,
-  limit = 20
+  limit = 25
 ): Promise<SavedUserQuery[]> {
+  if (shouldUseMemoryStore(userId)) {
+    return (memoryHistoryStore.get(userId) || []).slice(0, limit);
+  }
+
   const rows = await queryD1<any>(
     `SELECT id, userId, question, language, engineProvenance, status, responseSnippet, createdAt 
      FROM user_queries 
@@ -323,6 +449,16 @@ export async function deleteUserHistoryFromD1(
   userId: string,
   queryId?: string
 ): Promise<boolean> {
+  if (shouldUseMemoryStore(userId)) {
+    if (queryId) {
+      const next = (memoryHistoryStore.get(userId) || []).filter((q) => q.id !== queryId);
+      memoryHistoryStore.set(userId, next);
+    } else {
+      memoryHistoryStore.delete(userId);
+    }
+    return true;
+  }
+
   if (queryId) {
     const res = await queryD1(
       'DELETE FROM user_queries WHERE userId = ? AND id = ?',

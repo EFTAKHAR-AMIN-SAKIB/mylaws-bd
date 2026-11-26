@@ -244,7 +244,7 @@ export function AuthModal() {
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder={t('নাম লিখুন', 'Your Name')}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/80 pl-9 pr-3 py-2 text-xs text-slate-800 dark:text-slate-200 focus:border-amber-600 focus:outline-none"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/80 pl-9 pr-3 py-2 text-base sm:text-xs text-slate-800 dark:text-slate-200 focus:border-amber-600 focus:outline-none"
                   />
                 </div>
               </div>
@@ -262,7 +262,7 @@ export function AuthModal() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@example.com"
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/80 pl-9 pr-3 py-2 text-xs text-slate-800 dark:text-slate-200 focus:border-amber-600 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/80 pl-9 pr-3 py-2 text-base sm:text-xs text-slate-800 dark:text-slate-200 focus:border-amber-600 focus:outline-none"
                 />
               </div>
             </div>
@@ -279,7 +279,7 @@ export function AuthModal() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/80 pl-9 pr-3 py-2 text-xs text-slate-800 dark:text-slate-200 focus:border-amber-600 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/80 pl-9 pr-3 py-2 text-base sm:text-xs text-slate-800 dark:text-slate-200 focus:border-amber-600 focus:outline-none"
                 />
               </div>
             </div>
@@ -312,7 +312,7 @@ export function AuthModal() {
           <div className="mt-5 border-t border-slate-200 dark:border-slate-700/80 pt-4 text-[11px] text-slate-500 space-y-1.5">
             <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-              <span>{t('প্রতিদিন বিনামূল্যে ১০টি এআই আইনি বিশ্লেষণ', '10 free AI legal consultations daily')}</span>
+              <span>{t('প্রতিদিন বিনামূল্যে ৩০টি এআই আইনি বিশ্লেষণ', '30 free AI legal consultations daily')}</span>
             </div>
             <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />

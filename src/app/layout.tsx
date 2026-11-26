@@ -3,15 +3,15 @@ import React, { Suspense } from 'react';
 import './globals.css';
 import { AppProvider } from '@/components/AppContext';
 import { AuthProvider } from '@/components/AuthContext';
+import { PwaProvider } from '@/components/PwaContext';
 import { AuthModal } from '@/components/AuthModal';
+import { ConversationHistoryDrawer } from '@/components/ConversationHistoryDrawer';
 import { MobileBottomNav } from '@/components/MobileBottomNav';
 import { NavigationProgressBar } from '@/components/NavigationProgressBar';
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: 'cover',
   themeColor: '#F1EDE1',
 };
@@ -50,20 +50,23 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body className="min-h-screen bg-bg-light text-primary-light transition-colors duration-200 relative selection:bg-accent-light/20 selection:text-primary-light">
         <AppProvider>
-          <AuthProvider>
-            {/* Top Navigation Loading Bar for Moving Between Pages */}
-            <Suspense fallback={null}>
-              <NavigationProgressBar />
-            </Suspense>
+          <PwaProvider>
+            <AuthProvider>
+              {/* Top Navigation Loading Bar for Moving Between Pages */}
+              <Suspense fallback={null}>
+                <NavigationProgressBar />
+              </Suspense>
 
-            {/* Main Application Shell */}
-            <div className="min-h-screen flex flex-col pb-16 md:pb-0 relative z-10">
-              {children}
-            </div>
+              {/* Main Application Shell */}
+              <div className="min-h-screen flex flex-col pb-16 md:pb-0 relative z-10">
+                {children}
+              </div>
 
-            <AuthModal />
-            <MobileBottomNav />
-          </AuthProvider>
+              <AuthModal />
+              <ConversationHistoryDrawer />
+              <MobileBottomNav />
+            </AuthProvider>
+          </PwaProvider>
         </AppProvider>
       </body>
     </html>

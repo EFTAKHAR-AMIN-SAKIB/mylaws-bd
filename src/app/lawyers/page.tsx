@@ -71,6 +71,8 @@ function LawyersContent() {
   const [selectedCourtLevel, setSelectedCourtLevel] = useState<string>('all');
   const [selectedDomain, setSelectedDomain] = useState<string>('all');
   const [legalAidOnly, setLegalAidOnly] = useState<boolean>(false);
+  const [sortBy, setSortBy] = useState<'default' | 'experience' | 'name'>('default');
+  const [customChambers, setCustomChambers] = useState<LawyerProfile[]>([]);
 
   // Progressive Loading State (Avoid endless scrolling fatigue on mobile)
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_COUNT);
@@ -93,6 +95,17 @@ function LawyersContent() {
     phone: '',
   });
   const [regSubmitted, setRegSubmitted] = useState(false);
+
+  // Load persisted custom chamber submissions from localStorage
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('mylaws_custom_chambers_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setCustomChambers(parsed);
+      }
+    } catch {}
+  }, []);
 
   // Sync initial query params from URL (e.g., when routed from /ask or /)
   useEffect(() => {
@@ -151,9 +164,9 @@ function LawyersContent() {
     }
   };
 
-  // Filtered lawyers
+  // Filtered + sorted lawyers (including locally submitted chambers)
   const filteredLawyers = useMemo(() => {
-    return filterLawyers({
+    const base = filterLawyers({
       query: searchQuery,
       division: selectedDivision,
       district: selectedDistrict,
@@ -161,7 +174,36 @@ function LawyersContent() {
       specialization: selectedDomain,
       legalAidOnly,
     });
-  }, [searchQuery, selectedDivision, selectedDistrict, selectedCourtLevel, selectedDomain, legalAidOnly]);
+
+    const matchingCustom = customChambers.filter((c) => {
+      if (selectedDivision !== 'all' && c.division !== selectedDivision) return false;
+      if (selectedDistrict !== 'all' && c.district !== selectedDistrict) return false;
+      if (selectedCourtLevel !== 'all' && c.courtLevel !== selectedCourtLevel) return false;
+      if (legalAidOnly && !c.isLegalAidPanel) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase().trim();
+        return (
+          c.nameEn.toLowerCase().includes(q) ||
+          c.nameBn.toLowerCase().includes(q) ||
+          c.barCouncilId.toLowerCase().includes(q) ||
+          c.district.toLowerCase().includes(q) ||
+          c.chamberAddressEn.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+
+    const combined = [...matchingCustom, ...base];
+    if (sortBy === 'experience') {
+      return [...combined].sort((a, b) => b.experienceYears - a.experienceYears);
+    }
+    if (sortBy === 'name') {
+      return [...combined].sort((a, b) =>
+        lang === 'bn' ? a.nameBn.localeCompare(b.nameBn) : a.nameEn.localeCompare(b.nameEn)
+      );
+    }
+    return combined;
+  }, [searchQuery, selectedDivision, selectedDistrict, selectedCourtLevel, selectedDomain, legalAidOnly, customChambers, sortBy, lang]);
 
   // Sliced lawyers for progressive disclosure
   const displayedLawyers = useMemo(() => {
@@ -286,7 +328,7 @@ function LawyersContent() {
                     'আইনজীবীর নাম, বার আইডি (SCBA/DBA), জেলা বা চেম্বার...',
                     'Search name, Bar ID, district, or chamber...'
                   )}
-                  className="w-full pl-8 pr-7 py-2 rounded-xl border border-[#DDD3C1] dark:border-[#38312B] bg-[#FFFFFF] dark:bg-[#201C19] text-xs sm:text-sm font-hind text-[#231F1C] dark:text-[#F1EDE1] placeholder:text-[#8C8275] focus:outline-none focus:border-[#9A6F32] focus:ring-1 focus:ring-[#9A6F32] shadow-2xs"
+                  className="w-full pl-8 pr-7 py-2 rounded-xl border border-[#DDD3C1] dark:border-[#38312B] bg-[#FFFFFF] dark:bg-[#201C19] text-base sm:text-sm font-hind text-[#231F1C] dark:text-[#F1EDE1] placeholder:text-[#8C8275] focus:outline-none focus:border-[#9A6F32] focus:ring-1 focus:ring-[#9A6F32] shadow-2xs"
                 />
                 {searchQuery && (
                   <button
@@ -322,11 +364,11 @@ function LawyersContent() {
               {/* Desktop Direct Selectors (Hidden on Mobile) */}
               <div className="hidden lg:flex items-center gap-2 shrink-0">
                 {/* Division Selector */}
-                <div className="relative w-44">
+                <div className="w-44">
                   <select
                     value={selectedDivision}
                     onChange={(e) => handleDivisionChange(e.target.value)}
-                    className="w-full appearance-none pl-3 pr-7 py-2 rounded-xl border border-[#DDD3C1] dark:border-[#38312B] bg-[#FFFFFF] dark:bg-[#201C19] text-xs font-hind text-[#231F1C] dark:text-[#F1EDE1] focus:outline-none focus:border-[#9A6F32] cursor-pointer shadow-2xs"
+                    className="w-full px-3 py-2 rounded-xl border border-[#DDD3C1] dark:border-[#38312B] bg-[#FFFFFF] dark:bg-[#201C19] text-xs font-hind text-[#231F1C] dark:text-[#F1EDE1] focus:outline-none focus:border-[#9A6F32] cursor-pointer shadow-2xs"
                   >
                     <option value="all">{t('সকল বিভাগ (All)', 'All Divisions')}</option>
                     {DIVISIONS.map((div) => (
@@ -335,15 +377,14 @@ function LawyersContent() {
                       </option>
                     ))}
                   </select>
-                  <ChevronDown className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#8C8275]" />
                 </div>
 
                 {/* District Selector */}
-                <div className="relative w-44">
+                <div className="w-44">
                   <select
                     value={selectedDistrict}
                     onChange={(e) => setSelectedDistrict(e.target.value)}
-                    className="w-full appearance-none pl-3 pr-7 py-2 rounded-xl border border-[#DDD3C1] dark:border-[#38312B] bg-[#FFFFFF] dark:bg-[#201C19] text-xs font-hind text-[#231F1C] dark:text-[#F1EDE1] focus:outline-none focus:border-[#9A6F32] cursor-pointer shadow-2xs"
+                    className="w-full px-3 py-2 rounded-xl border border-[#DDD3C1] dark:border-[#38312B] bg-[#FFFFFF] dark:bg-[#201C19] text-xs font-hind text-[#231F1C] dark:text-[#F1EDE1] focus:outline-none focus:border-[#9A6F32] cursor-pointer shadow-2xs"
                   >
                     <option value="all">{t('সকল জেলা (All 64)', 'All Districts')}</option>
                     {availableDistricts.map((dist) => (
@@ -352,22 +393,20 @@ function LawyersContent() {
                       </option>
                     ))}
                   </select>
-                  <ChevronDown className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#8C8275]" />
                 </div>
 
                 {/* Court Level Selector */}
-                <div className="relative w-48">
+                <div className="w-48">
                   <select
                     value={selectedCourtLevel}
                     onChange={(e) => setSelectedCourtLevel(e.target.value)}
-                    className="w-full appearance-none pl-3 pr-7 py-2 rounded-xl border border-[#DDD3C1] dark:border-[#38312B] bg-[#FFFFFF] dark:bg-[#201C19] text-xs font-hind text-[#231F1C] dark:text-[#F1EDE1] focus:outline-none focus:border-[#9A6F32] cursor-pointer shadow-2xs"
+                    className="w-full px-3 py-2 rounded-xl border border-[#DDD3C1] dark:border-[#38312B] bg-[#FFFFFF] dark:bg-[#201C19] text-xs font-hind text-[#231F1C] dark:text-[#F1EDE1] focus:outline-none focus:border-[#9A6F32] cursor-pointer shadow-2xs"
                   >
                     <option value="all">{t('সকল আদালত (All Courts)', 'All Courts')}</option>
                     <option value="appellate">{t('আপিল বিভাগ', 'Appellate Division')}</option>
                     <option value="high_court">{t('হাইকোর্ট বিভাগ', 'High Court Division')}</option>
                     <option value="district">{t('জেলা ও দায়রা জজ আদালত', 'District Court')}</option>
                   </select>
-                  <ChevronDown className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#8C8275]" />
                 </div>
               </div>
             </div>
@@ -530,10 +569,23 @@ function LawyersContent() {
                 )}
               </div>
 
-              {/* Legal Aid Toll-Free Hotline */}
-              <div className="hidden sm:inline-flex items-center gap-1.5 text-xs text-[#5A534A] dark:text-[#A89F91]">
-                <Phone className="h-3 w-3 text-emerald-600" />
-                <span>{t('সরকারি লিগ্যাল এইড হেল্পলাইন: ১৬৬৯৯ (টোল-ফ্রি)', 'National Legal Aid: 16699 (Toll-Free)')}</span>
+              {/* Sort + Legal Aid Toll-Free Hotline */}
+              <div className="flex items-center gap-3 flex-wrap">
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as 'default' | 'experience' | 'name')}
+                  aria-label={t('সাজানোর ক্রম', 'Sort advocates')}
+                  className="px-2.5 py-1 rounded-lg border border-[#DDD3C1] dark:border-[#38312B] bg-[#FFFFFF] dark:bg-[#201C19] text-[11px] font-hind text-[#231F1C] dark:text-[#F1EDE1] cursor-pointer focus:outline-none focus:border-[#9A6F32]"
+                >
+                  <option value="default">{t('সাজানো: ডিফল্ট', 'Sort: Default')}</option>
+                  <option value="experience">{t('অভিজ্ঞতা (বেশি → কম)', 'Experience (High → Low)')}</option>
+                  <option value="name">{t('নাম (A–Z)', 'Name (A–Z)')}</option>
+                </select>
+
+                <div className="hidden sm:inline-flex items-center gap-1.5 text-xs text-[#5A534A] dark:text-[#A89F91]">
+                  <Phone className="h-3 w-3 text-emerald-600" />
+                  <span>{t('সরকারি লিগ্যাল এইড হেল্পলাইন: ১৬৬৯৯ (টোল-ফ্রি)', 'National Legal Aid: 16699 (Toll-Free)')}</span>
+                </div>
               </div>
             </div>
 
@@ -1125,6 +1177,42 @@ function LawyersContent() {
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
+                      const newChamber: LawyerProfile = {
+                        id: `custom-${Date.now()}`,
+                        nameBn: regForm.name.trim(),
+                        nameEn: regForm.name.trim(),
+                        titleBn: 'অ্যাডভোকেট (যাচাই অপেক্ষমাণ)',
+                        titleEn: 'Advocate (Pending Verification)',
+                        barCouncilId: regForm.barCouncilId.trim(),
+                        barAssociationBn: regForm.association.trim() || `${regForm.district} Bar Association`,
+                        barAssociationEn: regForm.association.trim() || `${regForm.district} Bar Association`,
+                        courtLevel: (regForm.courtLevel as CourtLevel) || 'district',
+                        division: regForm.division,
+                        district: regForm.district,
+                        chamberAddressBn: regForm.chamberAddress.trim(),
+                        chamberAddressEn: regForm.chamberAddress.trim(),
+                        phone: regForm.phone.trim(),
+                        experienceYears: 1,
+                        specializations: ['rights'],
+                        isLegalAidPanel: false,
+                        verified: false,
+                        enrollmentYear: 2026,
+                      };
+                      const updated = [newChamber, ...customChambers];
+                      setCustomChambers(updated);
+                      try {
+                        localStorage.setItem('mylaws_custom_chambers_v1', JSON.stringify(updated));
+                      } catch {}
+                      setRegForm({
+                        name: '',
+                        barCouncilId: '',
+                        association: '',
+                        courtLevel: 'district',
+                        division: 'Dhaka',
+                        district: 'Dhaka',
+                        chamberAddress: '',
+                        phone: '',
+                      });
                       setRegSubmitted(true);
                     }}
                     className="space-y-3"
@@ -1139,11 +1227,11 @@ function LawyersContent() {
                         value={regForm.name}
                         onChange={(e) => setRegForm({ ...regForm, name: e.target.value })}
                         placeholder="যেমন: অ্যাডভোকেট মোঃ মোস্তফা কামাল"
-                        className="w-full px-3 py-2 rounded-xl border border-[#DDD3C1] dark:border-[#38312B] bg-[#FFFFFF] dark:bg-[#201C19]"
+                        className="w-full px-3 py-2 rounded-xl border border-[#DDD3C1] dark:border-[#38312B] bg-[#FFFFFF] dark:bg-[#201C19] text-base sm:text-xs"
                       />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
                         <label className="block text-[11px] font-bold text-[#231F1C] dark:text-[#F1EDE1] mb-1">
                           {t('বার কাউন্সিল আইডি', 'Bar ID')} *
@@ -1154,7 +1242,7 @@ function LawyersContent() {
                           value={regForm.barCouncilId}
                           onChange={(e) => setRegForm({ ...regForm, barCouncilId: e.target.value })}
                           placeholder="SCBA #14205"
-                          className="w-full px-3 py-2 rounded-xl border border-[#DDD3C1] dark:border-[#38312B] bg-[#FFFFFF] dark:bg-[#201C19]"
+                          className="w-full px-3 py-2 rounded-xl border border-[#DDD3C1] dark:border-[#38312B] bg-[#FFFFFF] dark:bg-[#201C19] text-base sm:text-xs"
                         />
                       </div>
                       <div>
@@ -1167,7 +1255,7 @@ function LawyersContent() {
                           value={regForm.phone}
                           onChange={(e) => setRegForm({ ...regForm, phone: e.target.value })}
                           placeholder="+88017xxxxxxxx"
-                          className="w-full px-3 py-2 rounded-xl border border-[#DDD3C1] dark:border-[#38312B] bg-[#FFFFFF] dark:bg-[#201C19]"
+                          className="w-full px-3 py-2 rounded-xl border border-[#DDD3C1] dark:border-[#38312B] bg-[#FFFFFF] dark:bg-[#201C19] text-base sm:text-xs"
                         />
                       </div>
                     </div>
@@ -1182,7 +1270,7 @@ function LawyersContent() {
                         value={regForm.chamberAddress}
                         onChange={(e) => setRegForm({ ...regForm, chamberAddress: e.target.value })}
                         placeholder="ভবন নম্বর, ফ্লোর, জেলা আদালত..."
-                        className="w-full px-3 py-2 rounded-xl border border-[#DDD3C1] dark:border-[#38312B] bg-[#FFFFFF] dark:bg-[#201C19]"
+                        className="w-full px-3 py-2 rounded-xl border border-[#DDD3C1] dark:border-[#38312B] bg-[#FFFFFF] dark:bg-[#201C19] text-base sm:text-xs"
                       />
                     </div>
 

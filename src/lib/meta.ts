@@ -57,42 +57,61 @@ export async function callMeta(
   }
 
   const model = getMetaModelName();
+  const maxAttempts = 2;
+  let lastError: unknown;
 
-  const response = await fetch('https://api.meta.ai/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model,
-      reasoning_effort: 'low',
-      messages: [
-        { role: 'system', content: instructions },
-        { role: 'user', content: input },
-      ],
-      max_tokens: 4096,
-    }),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const response = await fetch('https://api.meta.ai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model,
+          reasoning_effort: 'low',
+          messages: [
+            { role: 'system', content: instructions },
+            { role: 'user', content: input },
+          ],
+          max_tokens: 4096,
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
 
-  if (!response.ok) {
-    const errText = await response.text().catch(() => '');
-    throw new Error(`Meta API request failed with status ${response.status}: ${errText}`);
+      if (!response.ok) {
+        const errText = await response.text().catch(() => '');
+        // Retry once only on transient 5xx server errors
+        if (response.status >= 500 && attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, 350));
+          continue;
+        }
+        throw new Error(`Meta API request failed with status ${response.status}: ${errText}`);
+      }
+
+      const data = await response.json();
+      const text =
+        data.choices?.[0]?.message?.content ||
+        data.output_text ||
+        data.output
+          ?.flatMap((o: { content?: Array<{ type: string; text?: string }> }) => o.content || [])
+          .filter((c: { type: string }) => c.type === 'output_text')
+          .map((c: { text?: string }) => c.text || '')
+          .join('') ||
+        '';
+
+      return text;
+    } catch (err) {
+      lastError = err;
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 350));
+        continue;
+      }
+    }
   }
 
-  const data = await response.json();
-  const text =
-    data.choices?.[0]?.message?.content ||
-    data.output_text ||
-    data.output
-      ?.flatMap((o: { content?: Array<{ type: string; text?: string }> }) => o.content || [])
-      .filter((c: { type: string }) => c.type === 'output_text')
-      .map((c: { text?: string }) => c.text || '')
-      .join('') ||
-    '';
-
-  return text;
+  throw lastError instanceof Error ? lastError : new Error('Meta API request failed.');
 }
 
 export async function generateMetaVerifiedAnswer(

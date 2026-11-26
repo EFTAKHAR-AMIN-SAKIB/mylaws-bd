@@ -90,8 +90,8 @@ export interface ChatTurn {
 }
 
 function AskContent() {
-  const { lang, setLang, t } = useApp();
-  const { user, quota, setQuota, openAuthModal, getIdToken } = useAuth();
+  const { lang, setLang, t, openHistoryDrawer, localHistoryCount } = useApp();
+  const { user, loading: authLoading, quota, setQuota, openAuthModal, getIdToken } = useAuth();
   const searchParams = useSearchParams();
   const router = useRouter();
 
@@ -105,10 +105,6 @@ function AskContent() {
   const [streamingTurnId, setStreamingTurnId] = useState<string | null>(null);
   const [streamingStage, setStreamingStage] = useState<'understanding' | 'meaning' | 'done'>('done');
 
-  // History state
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [historyItems, setHistoryItems] = useState<SavedUserQuery[]>([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
   const [quotaModalOpen, setQuotaModalOpen] = useState(false);
 
   // Clarification answers keyed by fieldId
@@ -233,6 +229,7 @@ function AskContent() {
     const el = e.currentTarget;
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+    el.style.overflowY = el.scrollHeight > 140 ? 'auto' : 'hidden';
   };
 
   // Monitor scroll for the floating "scroll to bottom" button (Claude Style)
@@ -298,8 +295,10 @@ function AskContent() {
   // Dynamic time-of-day greeting (Claude Style)
   const getGreeting = () => {
     const hour = new Date().getHours();
-    const rawName = user?.displayName || '';
-    const firstName = rawName.split(' ')[0] || (user?.email ? user.email.split('@')[0] : '');
+    const rawName = !authLoading ? (user?.displayName || '') : '';
+    const firstName = !authLoading
+      ? (rawName.split(' ')[0] || (user?.email ? user.email.split('@')[0] : ''))
+      : '';
 
     if (lang === 'bn') {
       if (hour >= 5 && hour < 12) return `শুভ সকাল${firstName ? ', ' + firstName : ''}`;
@@ -323,7 +322,6 @@ function AskContent() {
     };
   }, []);
 
-
   // Smooth scroll to bottom whenever a new turn is added or status changes
   useEffect(() => {
     if (chatTurns.length > 0) {
@@ -331,29 +329,8 @@ function AskContent() {
     }
   }, [chatTurns, status]);
 
-  // Load user query history from Cloudflare D1
-  const fetchHistory = async () => {
-    if (!user) {
-      openAuthModal('login', t('পূর্ববর্তী প্রশ্ন দেখতে সাইন ইন করুন।', 'Please sign in to view your question history.'));
-      return;
-    }
-    setHistoryLoading(true);
-    setHistoryOpen(true);
-    try {
-      const token = await getIdToken();
-      if (!token) return;
-      const res = await fetch('/api/user/history', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setHistoryItems(data.history || []);
-      }
-    } catch (err) {
-      console.warn('Failed to load history:', err);
-    } finally {
-      setHistoryLoading(false);
-    }
+  const openConversationHistory = () => {
+    openHistoryDrawer(localHistoryCount > 0 ? 'local' : 'cloud');
   };
 
   const exampleChips = [
@@ -417,7 +394,6 @@ function AskContent() {
     setStatus('ready');
     setErrorMsg(null);
     setClarificationAnswers({});
-    setHistoryOpen(false);
     clearActiveConversationSession();
     try {
       sessionStorage.removeItem('mylaws_pending_draft');
@@ -545,18 +521,42 @@ function AskContent() {
 
       if (res.status === 429) {
         const errJson = await res.json().catch(() => ({}));
-        const activeLimit = errJson.userQuota?.dailyLimit || quota?.dailyLimit || 10;
+        if (errJson.userQuota) {
+          setQuota(errJson.userQuota);
+        }
+
+        // Distinguish short-term IP burst rate limit from daily quota exhaustion
+        if (errJson.error === 'rate_limit') {
+          const rateMsg =
+            (lang === 'bn' ? errJson.message : errJson.messageEn) ||
+            t(
+              'অনুগ্রহ করে কয়েক সেকেন্ড অপেক্ষা করে আবার প্রশ্ন করুন।',
+              'You are sending messages too quickly. Please wait a moment and try again.'
+            );
+          setErrorMsg(rateMsg);
+          const assistantErrorTurn: ChatTurn = {
+            id: `assistant-err-${currentRequestId}`,
+            role: 'assistant',
+            content: '',
+            timestamp: new Date().toISOString(),
+            error: rateMsg,
+          };
+          setChatTurns((prev) => [...prev, assistantErrorTurn]);
+          setStatus('ready');
+          return;
+        }
+
+        const activeLimit = errJson.userQuota?.dailyLimit || quota?.dailyLimit || 30;
         const formattedLimit = `${activeLimit}`;
         const quotaError =
+          (lang === 'bn' ? errJson.message : errJson.messageEn) ||
           errJson.message ||
           t(
             `আজকের দৈনিক প্রশ্ন কোটা (${formattedLimit}টি) শেষ হয়েছে। দয়া করে আগামীকাল আবার চেষ্টা করুন।`,
             `Daily query limit of ${formattedLimit} reached. Please check back tomorrow.`
           );
         setErrorMsg(quotaError);
-        if (errJson.userQuota) {
-          setQuota(errJson.userQuota);
-        } else {
+        if (!errJson.userQuota) {
           setQuota({
             dailyLimit: activeLimit,
             usedToday: activeLimit,
@@ -686,6 +686,40 @@ function AskContent() {
     }
   }, [chatTurns]);
 
+  // Sync with global ConversationHistoryDrawer events when already on /ask
+  useEffect(() => {
+    const onLoadConversation = (e: Event) => {
+      const detail = (e as CustomEvent<{ conversationId?: string }>).detail;
+      if (!detail?.conversationId) return;
+      const found = findStoredConversation(detail.conversationId);
+      if (found && found.turns && found.turns.length > 0) {
+        setChatTurns(found.turns);
+        setActiveConversationId(found.id);
+        setStatus('ready');
+        setErrorMsg(null);
+        setInput('');
+      }
+    };
+    const onRunPrompt = (e: Event) => {
+      const detail = (e as CustomEvent<{ prompt?: string }>).detail;
+      if (detail?.prompt && detail.prompt.trim()) {
+        handleAsk(detail.prompt.trim());
+      }
+    };
+    const onNewConversation = () => {
+      handleClearCase();
+    };
+    window.addEventListener('mylaws:load-conversation', onLoadConversation);
+    window.addEventListener('mylaws:run-prompt', onRunPrompt);
+    window.addEventListener('mylaws:new-conversation', onNewConversation);
+    return () => {
+      window.removeEventListener('mylaws:load-conversation', onLoadConversation);
+      window.removeEventListener('mylaws:run-prompt', onRunPrompt);
+      window.removeEventListener('mylaws:new-conversation', onNewConversation);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Handle URL query parameters (?prompt=..., ?q=..., ?id=..., ?new=1) and session restoration
   useEffect(() => {
     const isNew = searchParams.get('new') === '1';
@@ -743,7 +777,7 @@ function AskContent() {
   }, [searchParams, chatTurns.length]);
 
   const latestResult = [...chatTurns].reverse().find((t) => t.result)?.result;
-  const dailyLimit = quota?.dailyLimit || 10;
+  const dailyLimit = quota?.dailyLimit || 30;
   const remainingQuestions = quota ? quota.remaining : dailyLimit;
   const formattedRemaining = `${remainingQuestions}`;
   const formattedDailyLimit = `${dailyLimit}`;
@@ -753,7 +787,7 @@ function AskContent() {
     <div className="flex-1 flex flex-col bg-bg-light text-primary-light font-sans transition-colors duration-200">
       <Header />
 
-      <main className={`flex-1 w-full mx-auto px-3 sm:px-4 ${isChatMode ? 'max-w-3xl py-2 sm:py-4 pb-52 sm:pb-52' : 'max-w-4xl py-2 md:py-6 flex flex-col justify-between md:justify-center h-[calc(100dvh-12rem)] md:h-auto'}`}>
+      <main className={`flex-1 w-full mx-auto px-3 sm:px-4 ${isChatMode ? 'max-w-3xl py-2 sm:py-4 pb-56 sm:pb-52' : 'max-w-4xl py-2 md:py-6 flex flex-col justify-between md:justify-center min-h-[calc(100dvh-11rem)] md:h-auto'}`}>
 
         {/* ============================================================
             INITIAL COMPOSER HERO (Claude Style - Shown only before conversation starts)
@@ -799,20 +833,36 @@ function AskContent() {
                 />
 
                 <div className="flex items-center justify-between pt-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     {/* New Conversation Button */}
                     <button
                       type="button"
                       onClick={handleClearCase}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-1.5 text-xs font-semibold font-cinzel rounded-xl border border-accent-light/30 bg-accent-light/10 text-accent-light hover:bg-accent-light/20 hover:border-accent-light/60 transition-all active:scale-95 cursor-pointer shadow-2xs"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-1.5 text-xs font-semibold font-cinzel rounded-xl border border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-900 hover:text-white hover:border-zinc-900 transition-all active:scale-95 cursor-pointer shadow-2xs group"
                       title={t('নতুন কথোপকথন শুরু করুন', 'Start New Conversation')}
                       aria-label={t('নতুন কথোপকথন', 'New Conversation')}
                     >
-                      <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                      <Plus className="h-3.5 w-3.5 stroke-[2.5] text-zinc-700 group-hover:text-white transition-colors" />
                       <span>{t('নতুন কথোপকথন', 'New Conversation')}</span>
                     </button>
 
-                    <span className="hidden md:inline text-[11px] text-secondary-light/70 font-hind">
+                    {/* Conversation History Button */}
+                    <button
+                      type="button"
+                      onClick={openConversationHistory}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-1.5 text-xs font-semibold font-hind rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:text-black hover:border-zinc-400 transition-all active:scale-95 cursor-pointer shadow-2xs"
+                      title={t('পূর্ববর্তী কথোপকথন দেখুন', 'Open Conversation History')}
+                    >
+                      <History className="h-3.5 w-3.5 text-zinc-600" />
+                      <span>{t('ইতিহাস', 'History')}</span>
+                      {localHistoryCount > 0 && (
+                        <span className="rounded-full bg-zinc-100 px-1.5 py-0.2 text-[10px] font-mono font-bold text-zinc-800">
+                          {localHistoryCount}
+                        </span>
+                      )}
+                    </button>
+
+                    <span className="hidden md:inline text-[11px] text-zinc-500 font-hind">
                       {t('Enter চাপলে উত্তর আসবে', 'Press Enter to submit')}
                     </span>
                   </div>
@@ -821,12 +871,16 @@ function AskContent() {
                     type="button"
                     disabled={status === 'submitted' || status === 'finding_sources' || !input.trim()}
                     onClick={() => handleAsk()}
-                    className="ml-auto h-9 w-9 sm:h-10 sm:w-10 rounded-full flex items-center justify-center bg-accent-light text-white shadow hover:opacity-90 disabled:opacity-30 disabled:cursor-not-allowed active-press transition-all cursor-pointer shrink-0"
+                    className={`ml-auto h-9 w-9 sm:h-10 sm:w-10 rounded-full flex items-center justify-center transition-all cursor-pointer shrink-0 ${
+                      status === 'submitted' || status === 'finding_sources' || !input.trim()
+                        ? 'bg-zinc-100 text-zinc-400 border border-zinc-200 cursor-not-allowed'
+                        : 'bg-black text-white hover:bg-zinc-800 shadow-md hover:shadow-lg active:scale-95'
+                    }`}
                     title={t('অনুসন্ধান চালান', 'Submit Inquiry')}
                     aria-label={t('অনুসন্ধান চালান', 'Submit Inquiry')}
                   >
                     {status === 'submitted' || status === 'finding_sources' ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <Loader2 className="h-4 w-4 animate-spin text-zinc-500" />
                     ) : (
                       <ArrowUp className="h-4 w-4 stroke-[2.5]" />
                     )}
@@ -834,8 +888,8 @@ function AskContent() {
                 </div>
               </div>
 
-              {/* Quick Example Chips - Only on desktop to keep mobile screen completely clean and uncluttered like Claude */}
-              <div className="hidden md:flex flex-wrap items-center justify-center gap-2 mt-6 w-full max-w-2xl mx-auto px-1 py-1">
+              {/* Quick Example Chips - Horizontally scrollable on mobile, wrapped on desktop */}
+              <div className="flex md:flex-wrap items-center justify-start md:justify-center gap-2 mt-4 sm:mt-6 w-full max-w-2xl mx-auto px-1 py-1 overflow-x-auto no-scrollbar">
                 {exampleChips.map((chip, idx) => (
                   <button
                     key={idx}
@@ -952,8 +1006,8 @@ function AskContent() {
                                 disabled={transState?.isLoading}
                                 className={`h-7 inline-flex items-center gap-1.5 px-2.5 sm:px-3 rounded-lg text-xs font-hind font-semibold border transition-all active:scale-95 cursor-pointer shadow-2xs ${
                                   transState?.isTranslated
-                                    ? 'border-accent-light bg-accent-light text-white font-bold ring-2 ring-accent-light/25 shadow-xs'
-                                    : 'border-accent-light/40 bg-accent-light/10 text-accent-light hover:bg-accent-light hover:text-white'
+                                    ? 'border-black bg-black text-white font-bold ring-2 ring-black/10 shadow-xs'
+                                    : 'border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-900 hover:text-white hover:border-zinc-900'
                                 }`}
                                 title={
                                   transState?.isTranslated
@@ -963,7 +1017,7 @@ function AskContent() {
                               >
                                 {transState?.isLoading ? (
                                   <>
-                                    <Loader2 className="h-3.5 w-3.5 animate-spin text-accent-light" />
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-600" />
                                     <span className="text-[11px] whitespace-nowrap">{t('অনুবাদ হচ্ছে...', 'Translating...')}</span>
                                   </>
                                 ) : transState?.isTranslated ? (
@@ -1005,7 +1059,7 @@ function AskContent() {
                             className={`h-7 inline-flex items-center gap-1.5 px-2.5 rounded-lg text-xs font-hind border transition-all active:scale-95 cursor-pointer shadow-2xs ${
                               copiedTurnId === turn.id
                                 ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 font-bold'
-                                : 'border-border-light/80 bg-surface-cardLight text-secondary-light hover:text-primary-light hover:border-accent-light/40'
+                                : 'border-zinc-200 bg-white text-zinc-700 hover:text-black hover:border-zinc-400'
                             }`}
                             title={t('উত্তর কপি করুন', 'Copy response')}
                           >
@@ -1016,7 +1070,7 @@ function AskContent() {
                               </>
                             ) : (
                               <>
-                                <Copy className="h-3.5 w-3.5 text-accent-light" />
+                                <Copy className="h-3.5 w-3.5 text-zinc-600" />
                                 <span className="text-[11px] font-medium whitespace-nowrap">{t('কপি', 'Copy')}</span>
                               </>
                             )}
@@ -1384,8 +1438,11 @@ function AskContent() {
                             />
                           </div>
 
-                          {/* Clarification Questions (if active in this turn) */}
-                          {turn.result.status === 'clarifying' && turn.result.clarificationQuestions && turn.result.clarificationQuestions.length > 0 && (
+                          {/* Clarification Questions: show inline right away ONLY if no legal explanation exists yet (ambiguous prompt) */}
+                          {!turn.result.plainLanguageExplanation &&
+                            turn.result.status === 'clarifying' &&
+                            turn.result.clarificationQuestions &&
+                            turn.result.clarificationQuestions.length > 0 && (
                             <div className="p-4 sm:p-5 rounded-2xl border border-amber-300 bg-amber-50/70 shadow-2xs space-y-3.5">
                               <div className="flex items-center gap-2 text-amber-900 border-b border-amber-200/80 pb-2.5">
                                 <HelpCircle className="h-4 w-4 text-amber-700 shrink-0" />
@@ -1433,7 +1490,7 @@ function AskContent() {
                                           }))
                                         }
                                         placeholder={t('এখানে লিখুন...', 'Type here...')}
-                                        className="w-full text-xs p-2.5 rounded-lg border border-border-light bg-surface-light text-primary-light focus:outline-none focus:ring-1 focus:ring-accent-light"
+                                        className="w-full text-base sm:text-xs p-2.5 rounded-lg border border-border-light bg-surface-light text-primary-light focus:outline-none focus:ring-1 focus:ring-accent-light"
                                       />
                                     )}
                                   </div>
@@ -1548,6 +1605,87 @@ function AskContent() {
                                 defaultOpen={false}
                               />
                             </div>
+                          )}
+
+                          {/* Optional Follow-up Tailoring Questions (shown neatly AFTER Law & Checklist so primary guidance stays unobstructed) */}
+                          {(streamingTurnId !== turn.id || streamingStage === 'done') &&
+                            Boolean(turn.result.plainLanguageExplanation) &&
+                            turn.result.status === 'clarifying' &&
+                            turn.result.clarificationQuestions &&
+                            turn.result.clarificationQuestions.length > 0 && (
+                            <details className="group rounded-2xl border border-amber-300/90 bg-amber-50/60 shadow-2xs overflow-hidden">
+                              <summary className="flex items-center justify-between gap-2.5 p-3.5 sm:p-4 cursor-pointer select-none list-none text-amber-950 hover:bg-amber-100/40 transition-colors">
+                                <div className="flex items-center gap-2">
+                                  <HelpCircle className="h-4 w-4 text-amber-700 shrink-0" />
+                                  <span className="font-anek font-bold text-xs sm:text-sm">
+                                    {t('আরও নির্ভুল খসড়া ও পরামর্শের জন্য তথ্য যোগ করুন (ঐচ্ছিক)', 'Refine with quick case details (Optional)')}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1 text-amber-800 text-[11px] font-hind font-semibold shrink-0">
+                                  <span className="group-open:hidden">{t('খুলুন', 'Expand')}</span>
+                                  <span className="hidden group-open:inline">{t('বন্ধ করুন', 'Collapse')}</span>
+                                  <ChevronDown className="h-4 w-4 transition-transform duration-200 group-open:rotate-180" />
+                                </div>
+                              </summary>
+
+                              <div className="p-4 pt-2 border-t border-amber-200/80 space-y-3.5">
+                                <div className="space-y-3">
+                                  {turn.result.clarificationQuestions.map((q: ClarificationQuestion) => (
+                                    <div key={q.fieldId} className="space-y-1.5">
+                                      <label className="block text-xs font-hind font-semibold text-primary-light">
+                                        {t(q.question.bn, q.question.en)}
+                                      </label>
+                                      {q.options && q.options.length > 0 ? (
+                                        <div className="flex flex-wrap gap-2">
+                                          {q.options.map((opt) => (
+                                            <button
+                                              key={opt.value}
+                                              type="button"
+                                              onClick={() =>
+                                                setClarificationAnswers((prev) => ({
+                                                  ...prev,
+                                                  [q.fieldId]: opt.value,
+                                                }))
+                                              }
+                                              className={`text-xs px-3 py-1.5 rounded-lg border transition-all cursor-pointer ${
+                                                clarificationAnswers[q.fieldId] === opt.value
+                                                  ? 'border-accent-light bg-accent-light text-white font-medium shadow-xs'
+                                                  : 'border-border-light bg-surface-light text-secondary-light hover:border-accent-light/60'
+                                              }`}
+                                            >
+                                              {t(opt.label.bn, opt.label.en)}
+                                            </button>
+                                          ))}
+                                        </div>
+                                      ) : (
+                                        <input
+                                          type="text"
+                                          value={clarificationAnswers[q.fieldId] || ''}
+                                          onChange={(e) =>
+                                            setClarificationAnswers((prev) => ({
+                                              ...prev,
+                                              [q.fieldId]: e.target.value,
+                                            }))
+                                          }
+                                          placeholder={t('এখানে লিখুন...', 'Type here...')}
+                                          className="w-full text-base sm:text-xs p-2.5 rounded-lg border border-border-light bg-surface-light text-primary-light focus:outline-none focus:ring-1 focus:ring-accent-light"
+                                        />
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+
+                                <div className="pt-1 flex justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleClarificationSubmit(turn.result!)}
+                                    className="px-4 py-2 rounded-lg bg-accent-light text-white text-xs font-cinzel font-bold tracking-wider hover:opacity-90 transition-all cursor-pointer shadow"
+                                  >
+                                    {t('তথ্য জমা দিন ও সম্পূর্ণ সমাধান দেখুন', 'SUBMIT & REFRESH ANALYSIS')}
+                                  </button>
+                                </div>
+                              </div>
+                            </details>
                           )}
 
                           {/* 4. Prepare Formal Draft (আনুষ্ঠানিক খসড়া তৈরি করুন) */}
@@ -1720,17 +1858,17 @@ function AskContent() {
         <div className="fixed bottom-[calc(3.85rem+env(safe-area-inset-bottom,0px))] md:bottom-0 left-0 right-0 z-30 pointer-events-none pb-1 md:pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pt-3 bg-gradient-to-t from-bg-light/95 via-bg-light/80 to-transparent">
           <div className="max-w-3xl mx-auto px-2.5 sm:px-4 w-full pointer-events-auto">
             {/* Docked Asking Card */}
-            <div className="rounded-2xl sm:rounded-3xl border border-border-light/90 bg-surface-cardLight/95 backdrop-blur-md shadow-xl transition-all focus-within:border-accent-light/80 focus-within:ring-2 focus-within:ring-accent-light/15 p-2 sm:p-2.5">
+            <div className="rounded-2xl sm:rounded-3xl border border-zinc-200/90 bg-white/95 backdrop-blur-md shadow-xl transition-all focus-within:border-zinc-400 focus-within:ring-2 focus-within:ring-black/5 p-2 sm:p-2.5">
               <div className="flex items-end gap-1.5 sm:gap-2">
                 {/* Quick Action: Start New Case */}
                 <button
                   type="button"
                   onClick={handleClearCase}
-                  className="h-9 w-9 rounded-xl flex items-center justify-center text-secondary-light hover:text-accent-light hover:bg-bg-light border border-border-light/70 transition-colors shrink-0 active:scale-95 cursor-pointer"
+                  className="h-9 w-9 rounded-full flex items-center justify-center bg-zinc-100 hover:bg-zinc-200 text-zinc-700 hover:text-black border border-zinc-200/80 transition-all shrink-0 active:scale-95 cursor-pointer shadow-2xs group"
                   title={t('নতুন আলোচনা শুরু করুন', 'Start New Case')}
                   aria-label="New case"
                 >
-                  <Plus className="h-4 w-4 text-accent-light" />
+                  <Plus className="h-4 w-4 stroke-[2.2] group-hover:rotate-90 transition-transform duration-200" />
                 </button>
 
                 {/* Auto-expanding Input Area */}
@@ -1753,7 +1891,9 @@ function AskContent() {
                       'অনুসরণমূলক প্রশ্ন বা তথ্য লিখুন...',
                       'Write a follow-up question or inquiry...'
                     )}
-                    className="w-full resize-none border-none bg-transparent px-2.5 py-1.5 text-base sm:text-sm text-primary-light placeholder:text-secondary-light/60 focus:outline-none min-h-[38px] max-h-[140px] leading-relaxed"
+                    className={`w-full resize-none border-none bg-transparent px-2.5 py-1.5 text-base sm:text-sm text-primary-light placeholder:text-sm placeholder:truncate placeholder:text-secondary-light/60 focus:outline-none min-h-[40px] sm:min-h-[38px] max-h-[140px] leading-relaxed ${
+                      input.length > 0 ? 'overflow-y-auto' : 'overflow-hidden'
+                    }`}
                   />
                 </div>
 
@@ -1762,12 +1902,16 @@ function AskContent() {
                   type="button"
                   disabled={status === 'submitted' || status === 'finding_sources' || !input.trim()}
                   onClick={() => handleAsk()}
-                  className="h-9 w-9 sm:h-9.5 sm:w-9.5 rounded-xl flex items-center justify-center bg-accent-light text-white shadow-sm hover:opacity-95 disabled:opacity-30 disabled:cursor-not-allowed active:scale-95 transition-all shrink-0 cursor-pointer"
+                  className={`h-9 w-9 sm:h-9.5 sm:w-9.5 rounded-full flex items-center justify-center transition-all shrink-0 ${
+                    status === 'submitted' || status === 'finding_sources' || !input.trim()
+                      ? 'bg-zinc-100 text-zinc-400 border border-zinc-200 cursor-not-allowed'
+                      : 'bg-black text-white hover:bg-zinc-800 shadow-md hover:shadow-lg active:scale-95 cursor-pointer'
+                  }`}
                   title={t('পাঠান', 'Send')}
                   aria-label="Send message"
                 >
                   {status === 'submitted' || status === 'finding_sources' ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin text-zinc-500" />
                   ) : (
                     <ArrowUp className="h-4 w-4 stroke-[2.5]" />
                   )}
@@ -1775,14 +1919,14 @@ function AskContent() {
               </div>
 
               {/* Sleek Context & Quota Row */}
-              <div className="flex items-center justify-between pt-1.5 mt-1 border-t border-border-light/40 px-1 text-[11px] text-secondary-light">
+              <div className="flex items-center justify-between pt-1.5 mt-1 border-t border-zinc-200/60 px-1 text-[11px] text-zinc-500">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={fetchHistory}
-                    className="inline-flex items-center gap-1 font-hind text-secondary-light hover:text-accent-light transition-colors cursor-pointer text-[11px]"
+                    onClick={openConversationHistory}
+                    className="inline-flex items-center gap-1 font-hind text-zinc-500 hover:text-black transition-colors cursor-pointer text-[11px] group"
                   >
-                    <History className="h-3 w-3 text-accent-light" />
+                    <History className="h-3 w-3 text-zinc-500 group-hover:text-black" />
                     <span>{t('ইতিহাস', 'History')}</span>
                   </button>
                   <span className="text-border-light/60">•</span>
@@ -1828,7 +1972,7 @@ function AskContent() {
         <button
           type="button"
           onClick={scrollToBottom}
-          className="fixed bottom-28 sm:bottom-36 left-1/2 -translate-x-1/2 z-40 p-2.5 rounded-full bg-surface-cardLight/95 backdrop-blur-md border border-border-light shadow-lg hover:bg-surface-light hover:border-accent-light text-primary-light active-press transition-all cursor-pointer animate-in fade-in zoom-in-95 duration-150"
+          className="fixed bottom-44 md:bottom-36 left-1/2 -translate-x-1/2 z-40 p-2.5 rounded-full bg-surface-cardLight/95 backdrop-blur-md border border-border-light shadow-lg hover:bg-surface-light hover:border-accent-light text-primary-light active-press transition-all cursor-pointer animate-in fade-in zoom-in-95 duration-150"
           title={t('নিচে যান', 'Scroll to bottom')}
         >
           <ChevronDown className="h-4 w-4 text-accent-light" />
@@ -1837,102 +1981,6 @@ function AskContent() {
 
       {/* Desktop footer shown only before conversation starts */}
       {!isChatMode && <div className="hidden md:block"><Footer /></div>}
-
-      {/* Cloudflare D1 User History Drawer */}
-      {historyOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-end bg-slate-950/50 backdrop-blur-xs transition-opacity"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setHistoryOpen(false);
-          }}
-        >
-          <div className="h-full w-full max-w-md bg-surface-light border-l border-border-light shadow-2xl p-6 flex flex-col justify-between animate-in slide-in-from-right duration-200 overflow-hidden">
-            <div>
-              <div className="flex items-center justify-between border-b border-border-light pb-4">
-                <div className="flex items-center gap-2">
-                  <History className="h-5 w-5 text-accent-light" />
-                  <h3 className="font-cinzel text-sm font-bold tracking-wider text-primary-light">
-                    {t('পূর্ববর্তী আইনি অনুসন্ধান', 'QUESTION HISTORY')}
-                  </h3>
-                </div>
-                <button
-                  onClick={() => setHistoryOpen(false)}
-                  className="rounded-lg p-1 text-secondary-light hover:bg-bg-light transition-colors cursor-pointer"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              <p className="text-[11px] text-secondary-light mt-2 font-hind">
-                {t(
-                  'ক্লাউডফ্লেয়ার ডি১ ডাটাবেসে সংরক্ষিত আপনার সাম্প্রতিক প্রশ্ন ও এআই সমাধান',
-                  'Your recent queries and legal solutions preserved in Cloudflare D1'
-                )}
-              </p>
-
-              <div className="mt-4 space-y-3 max-h-[calc(100vh-160px)] overflow-y-auto pr-1">
-                {historyLoading ? (
-                  <div className="py-12 flex flex-col items-center justify-center text-secondary-light text-xs gap-2">
-                    <Loader2 className="h-5 w-5 animate-spin text-accent-light" />
-                    <span>{t('তথ্য লোড হচ্ছে...', 'Loading your history...')}</span>
-                  </div>
-                ) : historyItems.length === 0 ? (
-                  <div className="py-12 text-center text-xs text-secondary-light font-hind">
-                    {t('এখনও কোনো প্রশ্ন রেকর্ড পাওয়া যায়নি।', 'No recorded questions yet.')}
-                  </div>
-                ) : (
-                  historyItems.map((item) => (
-                    <div
-                      key={item.id}
-                      className="rounded-xl border border-border-light bg-bg-light/60 p-3.5 space-y-2 hover:border-accent-light/50 transition-all cursor-pointer"
-                      onClick={() => {
-                        setHistoryOpen(false);
-                        const cached = findStoredConversation(item.id, item.question);
-                        if (cached && cached.turns && cached.turns.length > 0) {
-                          setChatTurns(cached.turns);
-                          setActiveConversationId(cached.id);
-                          setStatus('ready');
-                          return;
-                        }
-                        handleAsk(item.question);
-                      }}
-                    >
-                      <div className="flex items-center justify-between text-[10px] text-secondary-light">
-                        <span className="flex items-center gap-1">
-                          <Clock className="h-3 w-3 text-accent-light" />
-                          {new Date(item.createdAt).toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-US', {
-                            month: 'short',
-                            day: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </span>
-                        <span className="uppercase text-[9px] px-1.5 py-0.5 rounded bg-accent-light/10 text-accent-light font-cinzel font-semibold">
-                          {item.engineProvenance}
-                        </span>
-                      </div>
-                      <p className="text-xs font-semibold text-primary-light line-clamp-2">
-                        {item.question}
-                      </p>
-                      {item.responseSnippet && (
-                        <p className="text-[11px] text-secondary-light line-clamp-2 italic font-hind">
-                          &ldquo;{item.responseSnippet}&rdquo;
-                        </p>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-border-light text-center">
-              <span className="text-[11px] text-secondary-light">
-                {t('যেকোনো প্রশ্নে ক্লিক করে সরাসরি প্রশ্ন চালু করুন', 'Click any question to open and run inquiry')}
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Source Drawer */}
       <SourceDrawer

@@ -30,7 +30,7 @@ import {
 import type { SavedUserQuery } from '@/lib/userDb';
 
 export function Header() {
-  const { lang, setLang, t } = useApp();
+  const { lang, setLang, t, openHistoryDrawer, localHistoryCount } = useApp();
   const { user, quota, openAuthModal, signOutUser, getIdToken, loading: authLoading } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileProfileOpen, setMobileProfileOpen] = useState(false);
@@ -101,7 +101,7 @@ export function Header() {
     { href: '/sources', label: t('আইনি উৎস', 'SOURCES'), icon: BookOpen },
   ];
 
-  const dailyLimit = quota?.dailyLimit || 10;
+  const dailyLimit = quota?.dailyLimit || 30;
   const remainingQuota = quota ? quota.remaining : dailyLimit;
   const formattedRemaining = `${remainingQuota}`;
   const formattedDailyLimit = `${dailyLimit}`;
@@ -170,17 +170,7 @@ export function Header() {
 
         {/* Right Section: Desktop Controls */}
         <div className="hidden md:flex items-center gap-3 shrink-0">
-          {/* 1. Offline App Download */}
-          <Link
-            href="/download"
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg border border-border-light bg-surface-light text-secondary-light hover:border-accent-light hover:text-primary-light transition-all shadow-2xs font-cinzel font-semibold tracking-wider uppercase"
-            title={t('অ্যান্ড্রয়েড অফলাইন অ্যাপ্লিকেশন', 'Download Android App')}
-          >
-            <Smartphone className="h-3.5 w-3.5 text-[#9A6F32]" />
-            <span>{t('GET APP', 'GET APP')}</span>
-          </Link>
-
-          {/* 2. Language Switch */}
+          {/* 1. Language Switch */}
           <button
             onClick={() => setLang(lang === 'bn' ? 'en' : 'bn')}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg border border-border-light bg-surface-light text-secondary-light hover:border-accent-light hover:text-primary-light transition-all shadow-2xs cursor-pointer"
@@ -193,7 +183,7 @@ export function Header() {
             </span>
           </button>
 
-          {/* 3. Signature Bracketed Action: — ASK MYLAWS — */}
+          {/* 2. Signature Bracketed Action: — ASK MYLAWS — */}
           <Link
             href="/ask"
             className="bracket-btn text-primary-light hover:text-accent-light px-3.5 py-1.5 transition-colors cursor-pointer"
@@ -266,10 +256,26 @@ export function Header() {
                         </div>
 
                         <div className="space-y-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUserDropdownOpen(false);
+                              openHistoryDrawer('local');
+                            }}
+                            className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs text-primary-light hover:bg-bg-light transition-colors cursor-pointer"
+                          >
+                            <span className="flex items-center gap-2">
+                              <History className="h-3.5 w-3.5 text-secondary-light" />
+                              <span>{t('কথোপকথনের ইতিহাস', 'Conversation History')}</span>
+                            </span>
+                            <span className="rounded-full bg-border-light/70 px-2 py-0.5 text-[10px] font-bold font-mono text-primary-light">
+                              {localHistoryCount}
+                            </span>
+                          </button>
                           <Link
                             href="/ask"
                             onClick={() => setUserDropdownOpen(false)}
-                            className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-primary-light hover:bg-bg-light transition-colors"
+                            className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-primary-light hover:bg-bg-light transition-colors"
                           >
                             <Sparkles className="h-3.5 w-3.5 text-accent-light" />
                             <span>{t('প্রশ্ন জিজ্ঞাসা করুন', 'Ask a Question')}</span>
@@ -279,7 +285,7 @@ export function Header() {
                               setUserDropdownOpen(false);
                               await signOutUser();
                             }}
-                            className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors cursor-pointer"
+                            className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors cursor-pointer"
                           >
                             <LogOut className="h-3.5 w-3.5" />
                             <span>{t('সাইন আউট', 'Sign Out')}</span>
@@ -323,7 +329,9 @@ export function Header() {
           </button>
 
           {/* User Profile Avatar Trigger (Opens Dedicated Mobile Profile Sheet) */}
-          {user ? (
+          {authLoading ? (
+            <div className="h-7 w-7 rounded-full bg-border-light/60 animate-pulse" aria-hidden="true" />
+          ) : user ? (
             <button
               onClick={() => setMobileProfileOpen(true)}
               className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-700 text-xs font-bold text-white shadow-xs active-press cursor-pointer ring-2 ring-amber-700/20"
@@ -434,13 +442,16 @@ export function Header() {
                     <span className="text-[10px] font-cinzel font-bold tracking-widest text-secondary-light/70 uppercase">
                       {t('সাম্প্রতিক প্রশ্ন', 'RECENT QUESTIONS')}
                     </span>
-                    <Link
-                      href="/ask"
-                      onClick={() => setMobileOpen(false)}
-                      className="text-[10px] text-accent-light font-hind font-semibold hover:underline"
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileOpen(false);
+                        openHistoryDrawer('cloud');
+                      }}
+                      className="text-[10px] text-accent-light font-hind font-semibold hover:underline cursor-pointer"
                     >
                       {t('সব দেখুন', 'View All')}
-                    </Link>
+                    </button>
                   </div>
 
                   <div className="space-y-1">
@@ -578,6 +589,23 @@ export function Header() {
 
             {/* Quick Actions List */}
             <div className="space-y-1.5 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileProfileOpen(false);
+                  openHistoryDrawer('local');
+                }}
+                className="w-full flex items-center justify-between p-3 rounded-xl border border-border-light bg-surface-cardLight hover:border-accent-light text-primary-light text-xs font-semibold active-press transition-all cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5">
+                  <History className="h-4 w-4 text-accent-light" />
+                  <span className="font-hind text-xs">{t('কথোপকথনের ইতিহাস', 'Conversation History')}</span>
+                </div>
+                <span className="rounded-full bg-border-light/70 px-2 py-0.5 text-[10px] font-bold font-mono text-primary-light">
+                  {localHistoryCount}
+                </span>
+              </button>
+
               <button
                 onClick={handleStartNewCase}
                 className="w-full flex items-center justify-between p-3 rounded-xl border border-border-light bg-surface-cardLight hover:border-accent-light text-primary-light text-xs font-semibold active-press transition-all cursor-pointer"

@@ -380,7 +380,16 @@ export function searchVariant(text: string): string {
 
   // Cyber & Digital Harassment Expansions
   if (/\b(fb|facebook|id\s*hack|hacked|viral|porn|bad\s*photo|leaked|intimate|cyber|blackmail|server|deleted\s*database)\b|ফেসবুক|আইডি\s*হ্যাক|ভাইরাল|ব্ল্যাকমেইল|ছবি\s*ফাঁস|সাইবার|সার্ভার/i.test(text)) {
-    res += ' cyber protection act 2026 digital harassment pornography control 8 impersonation 419';
+    res += ' cyber protection act 2026 digital harassment online harassment';
+    if (/\b(porn|intimate|leaked|viral|blackmail|video|photo)\b|পর্নোগ্রাফি|অন্তরঙ্গ|ফাঁস|ভাইরাল|ব্ল্যাকমেইল|ভিডিও|ছবি/i.test(text)) {
+      res += ' pornography control 8';
+    }
+    if (/\b(fake|impersonat|id\s*hack|hacked|blackmail|account)\b|ভুয়া|নকল|ছদ্মবেশ|আইডি\s*হ্যাক|হ্যাক|ব্ল্যাকমেইল/i.test(text)) {
+      res += ' impersonation 419';
+    }
+    if (/\b(section\s*25|cyber\s*security\s*act|defam\w*|speech|opinion|offensive)\b|২৫|সাইবার\s*নিরাপত্তা\s*আইন|মানহানি/i.test(text)) {
+      res += ' cyber security act 2023 section 25 defamation speech repealed';
+    }
   }
 
   // Fraud, Scams, Cheating & Forged Documents

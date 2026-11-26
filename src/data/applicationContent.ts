@@ -347,6 +347,15 @@ export const applicationPageContent: ApplicationPageContent = {
           'The application is already 45% completed. The deterministic offline engine, Jetpack Compose UI, and evidence checklists are fully built. Low-memory tuning and field validation are moving rapidly, and the public release is coming very soon.',
       },
       {
+        id: 'pwa_beta_vs_final',
+        questionBn: 'PWA বেটা এখন কীভাবে ইনস্টল ও ব্যবহার করব, আর ৪৫% কাজের অর্থ কী?',
+        questionEn: 'How do I install the PWA Beta today, and what does 45% completed mean?',
+        answerBn:
+          'আপনি এই পেজ থেকেই এখনই MyLaws PWA (বেটা) আপনার ফোন বা কম্পিউটারে অ্যাপ হিসেবে ইনস্টল করতে পারবেন। এতে আপনি অনলাইন এআই সহকারী, ১,০৪৬টি আইনি ধারা, কথোপকথনের ইতিহাস এবং A4 PDF ড্রাফট স্টুডিও অ্যাপের মতো ব্যবহার করতে পারবেন। তবে সম্পূর্ণ ইন্টারনেট-বিহীন (অফলাইন) এআই উত্তর ও নেটিভ অ্যান্ড্রয়েড ইঞ্জিনের কাজ এখনো চলমান (৪৫% সম্পন্ন)—তাই PWA-টি বর্তমানে ডেভেলপিং ও বেটা পর্যায়ে রয়েছে।',
+        answerEn:
+          'You can install the MyLaws PWA (Beta) directly from this page on Android, iOS, or Desktop right now to use the AI Assistant, 1,046 verified provisions, Conversation History, and A4 Bangla PDF Draft Studio like a native app. However, full offline on-device AI inference and the standalone native mobile build are still in active development (45% completed), so the installable PWA is offered as an evolving Beta.',
+      },
+      {
         id: 'what_can_i_use_today',
         questionBn: 'অ্যাপ উন্মুক্ত হওয়ার আগে আজই আমি কী সুবিধা ব্যবহার করতে পারব?',
         questionEn: 'What features can I use today on the website?',

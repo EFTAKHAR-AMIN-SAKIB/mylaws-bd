@@ -264,7 +264,7 @@ export default function DraftsPage() {
     <div className="min-h-screen flex flex-col bg-bg-light text-primary-light transition-colors bg-parchment-grid">
       <Header />
 
-      <main className="flex-1 py-5 sm:py-8 px-3.5 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
+      <main className="flex-1 py-5 pb-28 lg:pb-12 sm:py-8 px-3.5 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
         {/* Page Top Section */}
         <div className="no-print pb-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -501,7 +501,7 @@ export default function DraftsPage() {
                               value={formData[fieldKey]}
                               onChange={(e) => handleInputChange(fieldKey, e.target.value)}
                               placeholder={t('এখানে বিস্তারিত লিখুন...', 'Type details here...')}
-                              className="w-full text-xs rounded-xl border border-border-light bg-surface-light p-3 text-primary-light focus:bg-surface-cardLight focus:border-accent-light focus:ring-1 focus:ring-accent-light/30 transition-all leading-relaxed outline-none"
+                              className="w-full text-base sm:text-xs rounded-xl border border-border-light bg-surface-light p-3 text-primary-light focus:bg-surface-cardLight focus:border-accent-light focus:ring-1 focus:ring-accent-light/30 transition-all leading-relaxed outline-none"
                             />
                           ) : (
                             <input
@@ -516,7 +516,7 @@ export default function DraftsPage() {
                                   ? t('যেমন: ৫০,০০০ টাকা', 'e.g. 50,000 BDT')
                                   : t('এখানে লিখুন...', 'Type here...')
                               }
-                              className="w-full text-xs rounded-xl border border-border-light bg-surface-light p-2.5 text-primary-light focus:bg-surface-cardLight focus:border-accent-light focus:ring-1 focus:ring-accent-light/30 transition-all outline-none"
+                              className="w-full text-base sm:text-xs rounded-xl border border-border-light bg-surface-light p-2.5 text-primary-light focus:bg-surface-cardLight focus:border-accent-light focus:ring-1 focus:ring-accent-light/30 transition-all outline-none"
                             />
                           )}
                         </div>
@@ -662,7 +662,7 @@ export default function DraftsPage() {
             </div>
 
             {/* Sticky Mobile Action Bar in Preview Tab */}
-            <div className="no-print lg:hidden fixed bottom-14 left-0 right-0 z-30 p-2.5 bg-surface-cardLight/95 backdrop-blur-md border-t border-border-light flex items-center justify-around gap-2 shadow-lg">
+            <div className="no-print lg:hidden fixed bottom-[calc(3.75rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-30 p-2.5 bg-surface-cardLight/95 backdrop-blur-md border-t border-border-light flex items-center justify-around gap-2 shadow-lg">
               <button
                 type="button"
                 onClick={handleCopyText}

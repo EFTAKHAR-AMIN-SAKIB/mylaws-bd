@@ -12,7 +12,8 @@
 
 ## 📖 Overview & Problem Statement
 
-**Track:** World Problem Solver
+**Track:** World Problem Solver  
+**Declared Advanced Challenges:** `A02` (Intelligent Decisions & Optimization) & `A06` (External API & Fault Tolerance)
 
 In Bangladesh, ordinary citizens routinely encounter everyday legal disputes—such as **unpaid wages, unlawful dismissal, online blackmail, consumer fraud, land grabbing, and domestic violence**—without affordable, trustworthy access to:
 1. Which specific statutory Act and section applies to their situation.
@@ -29,8 +30,8 @@ Standard AI chatbots frequently hallucinate non-existent legal sections, fabrica
 - **Bangla Draft Studio & A4 PDF Export (`/drafts`)**: Prepares **10 standardized legal templates** (Police GD, DIFE Wage/Termination Complaint, DNCRP Consumer Complaint, Domestic Violence, Family Court, Land Crime, SRA Sec 9, Mutation, NI Act Sec 138, Bail) with missing-fact placeholders, in-browser editing, and high-DPI HarfBuzz-shaped A4 PDF generation (`src/lib/pdf.ts`) that preserves Bengali conjuncts (`যুক্তাক্ষর`).
 - **Verified Statutory Sources Explorer (`/sources`)**: Searchable and category-filterable repository of all **1,046 verified provisions across 49 Acts** with cryptographic content hashes and direct links to `bdlaws.minlaw.gov.bd`.
 - **Advocates & Legal Aid Directory (`/lawyers`)**: Searchable directory of Bar Council advocates and National Legal Aid Services Organization (NLASO) panel contacts filterable by division and specialty.
-- **Offline App & Corpus Pack (`/download` & `/api/manifest`)**: Pre-indexed offline JSON corpus pack and release manifest parity for low-resource mobile access.
-- **Account, Quota & History Sync (`/login`, `/api/user/*`)**: Firebase Authentication with Cloudflare D1 persistence for daily query quotas and saved consultation history.
+- **Offline App & Corpus Pack (`/download` & `/api/manifest`)**: Installable **PWA Beta** (with Service Worker shell/corpus pre-caching via `public/sw.js`) alongside the 45%-complete offline mobile roadmap and developer preview APK.
+- **Account, Quota & History Sync (`/login`, `/api/user/*`)**: Firebase Authentication with Cloudflare D1 persistence for daily query quotas and a dual-tab **Conversation History** drawer (`Locally Saved` + `Cloud Sync` with single/batch/purge deletion).
 
 ---
 
@@ -156,7 +157,7 @@ cp .env.example .env.local
 
 Key environment variables (see `.env.example` for the full list):
 - `MODEL_API_KEY` *(optional)* — Enables external AI synthesis; when omitted or unavailable, the deterministic statutory workflow handles all requests.
-- `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_D1_DATABASE_ID` *(optional)* — Enables Cloudflare D1 edge persistence for user history and corpus queries.
+- `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_D1_DATABASE_ID` *(optional)* — Enables Cloudflare D1 edge persistence for user history and corpus queries. Initialize tables with `schema.sql`.
 - `NEXT_PUBLIC_FIREBASE_*` *(optional)* — Configures Firebase client authentication. Remember to add your deployed domain to **Firebase Console → Authentication → Settings → Authorized domains**.
 
 ### 3. Run Locally

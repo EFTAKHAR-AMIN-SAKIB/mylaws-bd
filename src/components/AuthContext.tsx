@@ -76,7 +76,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(currentUser);
         await syncUserToD1(currentUser);
       } else if (process.env.NODE_ENV === 'development') {
-        // In local development, provide fallback test session so local testing is never blocked
+        // In local development, provide fallback test session and sync real quota from backend
         const devUser = {
           uid: 'test_uid_123',
           email: 'sakib@mylaws.bd',
@@ -86,11 +86,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } as unknown as User;
         setUser(devUser);
         setQuota({
-          dailyLimit: 10,
+          dailyLimit: 30,
           usedToday: 0,
-          remaining: 10,
+          remaining: 30,
           canQuery: true,
         });
+        await syncUserToD1(devUser);
       } else {
         setUser(null);
         setQuota(null);

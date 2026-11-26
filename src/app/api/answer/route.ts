@@ -28,6 +28,7 @@ import {
   verifyFirebaseToken,
   getUserQuotaStatus,
   consumeQuotaAndRecordQuery,
+  getDailyQueryLimit,
 } from '@/lib/userDb';
 import type { AnswerRequest, AnswerResult, FactValue } from '@/types/contracts';
 
@@ -85,8 +86,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 2. Check User Daily Quota in Cloudflare D1 (10 queries/day for all users)
-    const DAILY_LIMIT = parseInt(process.env.DAILY_QUERY_LIMIT || '10', 10);
+    // 2. Check User Daily Quota in Cloudflare D1 (30 queries/day for all users)
+    const DAILY_LIMIT = getDailyQueryLimit();
     const quotaCheck = await getUserQuotaStatus(verifiedUser.uid, DAILY_LIMIT);
     if (!quotaCheck.canQuery) {
       return NextResponse.json(
@@ -100,13 +101,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. Fallback IP rate limiting (to avoid rapid accidental spam)
+    // 3. Fallback IP burst rate limiting (20 req/min to avoid blocking legitimate rapid follow-ups)
     const ip = req.headers.get('x-forwarded-for') || '127.0.0.1';
     const isLocalTestRunner = (process.env.NODE_ENV === 'test' || process.env.VITEST === 'true') && !isProduction;
     const isStagingAudit = isLocalTestRunner && authHeader.includes('test_staging_token');
-    if (!isStagingAudit && !checkRateLimit(ip)) {
+    if (!isStagingAudit && !checkRateLimit(ip, 20, 60000)) {
       return NextResponse.json(
-        { error: 'Too many requests. Please wait a minute before asking again.' },
+        {
+          error: 'rate_limit',
+          message: 'অনুগ্রহ করে কয়েক সেকেন্ড অপেক্ষা করে আবার প্রশ্ন করুন।',
+          messageEn: 'Too many rapid requests. Please wait a moment before asking again.',
+          userQuota: quotaCheck,
+        },
         { status: 429, headers: { 'Cache-Control': 'no-store, max-age=0' } }
       );
     }
@@ -354,13 +360,15 @@ export async function POST(req: NextRequest) {
         .join(' ');
       searchContext = prevQueries ? `${prevQueries} ${request.originalMessage}` : request.originalMessage;
     }
-    const matches = retrieve(searchContext, 3);
+    const matches = retrieve(searchContext, 5);
     const candidateProvisions = matches.map((m) => m.provision);
+    // Keep deterministic workflow classification calibrated to top-3 provisions so weak #4/#5 fallback matches cannot misclassify domain
+    const topWorkflowProvisions = candidateProvisions.slice(0, 3);
 
     // 2. Generate canonical Action Checklist & legal workflow
-    const workflowResult = createLegalWorkflow(request, 'online', candidateProvisions);
+    const workflowResult = createLegalWorkflow(request, 'online', topWorkflowProvisions);
     workflowResult.engineProvenance = 'online_guided_fallback';
-    workflowResult.relevantProvisions = candidateProvisions;
+    workflowResult.relevantProvisions = topWorkflowProvisions;
 
     if (isCloudflareConfigured()) {
       workflowResult.sourcePackVersion = `${workflowResult.sourcePackVersion} · Cloudflare D1`;
@@ -376,7 +384,7 @@ export async function POST(req: NextRequest) {
         conversationHistory: sanitizedHistory,
         facts: workflowResult.userFacts,
         issueType: primaryIssue,
-        candidateSources: candidateProvisions,
+        candidateSources: topWorkflowProvisions,
       });
 
       // If user corrected a fact (e.g., wage amount), update workflowResult facts
@@ -400,8 +408,13 @@ export async function POST(req: NextRequest) {
       workflowResult.followUpResponse = followUpRes;
     }
 
-    // 3. If Meta API is configured and inquiry is concrete, attempt model-assisted verification
-    if (isMetaConfigured() && workflowResult.status !== 'clarifying') {
+    // 3. If Meta API is configured and inquiry is concrete (not an unsupported jurisdiction or pure ambiguous "help me"),
+    //    enhance with Meta-assisted verified synthesis while preserving deterministic grounding & office/draft links
+    const isAmbiguousOnly =
+      workflowResult.userFacts.some((f) => f.fieldId === 'issue_type' && f.value === 'ambiguous') ||
+      (workflowResult.status === 'clarifying' && !workflowResult.plainLanguageExplanation);
+
+    if (isMetaConfigured() && workflowResult.status !== 'unsupported' && !isAmbiguousOnly) {
       try {
         const metaRes = await generateMetaVerifiedAnswer(
           request.originalMessage,
@@ -422,11 +435,32 @@ export async function POST(req: NextRequest) {
             workflowResult.followUpResponse.directAnswer = metaRes.answer;
           }
         } else {
-          // Prepend verified claim to explanation
-          workflowResult.explanation.unshift({
-            text: metaRes.answer,
-            sourceIds: metaRes.sourceIds,
-          });
+          // Preserve deterministic statutory citations while prepending Meta's tailored synthesis
+          const existingExplanation = workflowResult.explanation || [];
+          const existingIds = new Set(existingExplanation.flatMap((e) => e.sourceIds || []));
+          const mergedIds = Array.from(new Set([...metaRes.sourceIds, ...existingIds]));
+
+          if (metaRes.sourceIds.length === 0 && existingIds.size === 0) {
+            workflowResult.explanation = [
+              {
+                text: metaRes.answer,
+                sourceIds: [],
+              },
+            ];
+            workflowResult.relevantProvisions = [];
+          } else {
+            workflowResult.explanation = [
+              {
+                text: metaRes.answer,
+                sourceIds: metaRes.sourceIds.length > 0 ? metaRes.sourceIds : Array.from(existingIds),
+              },
+              ...existingExplanation,
+            ];
+            const candidateMatch = candidateProvisions.filter((p) => mergedIds.includes(p.id));
+            if (candidateMatch.length > 0) {
+              workflowResult.relevantProvisions = candidateMatch;
+            }
+          }
 
           // Enrich the plainLanguageExplanation so model output is prominent
           if (workflowResult.plainLanguageExplanation) {
@@ -436,36 +470,19 @@ export async function POST(req: NextRequest) {
             }
           }
 
-          // If Meta returned tailored checklist steps, use them
-          if (metaRes.checklist && metaRes.checklist.length > 0) {
+          // Keep deterministic checklist whenever present (it carries verified officeId, requiredDocuments & draftType);
+          // only adopt Meta's checklist if the deterministic workflow produced none.
+          if (
+            (!workflowResult.checklist || workflowResult.checklist.length === 0) &&
+            metaRes.checklist &&
+            metaRes.checklist.length > 0
+          ) {
             workflowResult.checklist = metaRes.checklist.map((step, idx) => ({
               id: `meta-step-${idx + 1}`,
               text: step.text,
               condition: step.condition,
               sourceIds: step.sourceIds || [],
             }));
-          }
-
-          // Ensure explanation & source pills accurately match Meta citations
-          if (metaRes.sourceIds.length === 0) {
-            workflowResult.explanation = [
-              {
-                text: metaRes.answer,
-                sourceIds: [],
-              },
-            ];
-            // Clear irrelevant canned candidate provisions if Meta verified no direct statute applies
-            workflowResult.relevantProvisions = [];
-          } else {
-            workflowResult.explanation = [
-              {
-                text: metaRes.answer,
-                sourceIds: metaRes.sourceIds,
-              },
-            ];
-            workflowResult.relevantProvisions = candidateProvisions.filter((p) =>
-              metaRes.sourceIds.includes(p.id)
-            );
           }
 
           // Dynamically reflect model-tailored issue title & understanding
@@ -528,6 +545,18 @@ export async function POST(req: NextRequest) {
         '',
       dailyLimit: DAILY_LIMIT,
     });
+
+    if (!recordResult.allowed) {
+      return NextResponse.json(
+        {
+          error: 'quota_exceeded',
+          message: `আপনার আজকের দৈনিক কোটা (${DAILY_LIMIT}টি প্রশ্ন) পূর্ণ হয়েছে। দয়া করে আগামীকাল আবার চেষ্টা করুন।`,
+          messageEn: `Daily limit of ${DAILY_LIMIT} questions reached. Please try again tomorrow.`,
+          userQuota: recordResult.quota,
+        },
+        { status: 429, headers: { 'Cache-Control': 'no-store, max-age=0' } }
+      );
+    }
 
     // 3.5 Ensure contextual lawyer recommendations are preserved and attached
     if (workflowResult.followUpResponse?.recommendedLawyers) {

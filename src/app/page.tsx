@@ -347,7 +347,7 @@ export default function HomePage() {
             ======================================================== */}
         <section
           ref={turntableContainerRef}
-          className="relative w-full border-b border-border-light/80 py-6 sm:py-12 lg:py-16 flex items-center min-h-[auto] lg:min-h-[min(800px,calc(100vh-5rem))]"
+          className="relative w-full border-b border-border-light/80 py-5 sm:py-10 lg:py-14 flex items-center min-h-[auto] lg:min-h-[min(740px,calc(100vh-4.5rem))]"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 w-full">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
@@ -359,20 +359,14 @@ export default function HomePage() {
                     DESKTOP & TABLET VIEW (sm:block, hidden on mobile)
                     Retains full 12-column architectural balance & live prompt terminal
                     ======================================================== */}
-                <div className="hidden sm:block space-y-5 sm:space-y-6">
-                  {/* Category Pill Badge */}
-                  <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-accent-light/10 border border-accent-light/30 text-accent-light text-xs font-hind font-semibold shadow-2xs">
-                    <Sparkles className="h-3.5 w-3.5 text-accent-light animate-sparkle-twinkle" />
-                    <span>{t('বাংলাদেশের প্রথম এআই আইনি প্ল্যাটফর্ম • বাংলাদেশ কোড গেজেট যাচাইকৃত', 'AI Legal Assistant • Verified against official Bangladesh Code')}</span>
-                  </div>
-
+                <div className="hidden sm:block space-y-5">
                   {/* Main Hero Headline */}
                   {lang === 'bn' ? (
-                    <h1 className="font-anek text-3xl sm:text-5xl md:text-[3.25rem] font-extrabold text-primary-light leading-[1.28] tracking-tight">
+                    <h1 className="font-anek text-3xl sm:text-5xl md:text-[3.25rem] font-extrabold text-primary-light leading-[1.24] tracking-tight">
                       MyLaws: আইনি সমস্যার সহজ সমাধান,<br className="hidden md:inline" /> <span className="text-accent-light">নিজের ভাষায় এক ক্লিকে।</span>
                     </h1>
                   ) : (
-                    <h1 className="font-display text-3xl sm:text-5xl md:text-6xl font-bold tracking-tight leading-[1.14] text-primary-light">
+                    <h1 className="font-display text-3xl sm:text-5xl lg:text-[3.45rem] font-bold tracking-tight leading-[1.12] text-primary-light">
                       Intelligent Legal Help for Bangladesh, <span className="text-accent-light italic">In Plain Words.</span>
                     </h1>
                   )}
@@ -497,16 +491,9 @@ export default function HomePage() {
                     MOBILE TAILORED ARCHITECTURE (sm:hidden)
                     Ultra-clean, minimalistic, high-conversion & immediate clarity
                     ======================================================== */}
-                <div className="sm:hidden space-y-4">
-                  
-                  {/* Category Pill Badge */}
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent-light/10 border border-accent-light/30 text-accent-light text-[11px] font-hind font-semibold shadow-2xs">
-                    <Sparkles className="h-3 w-3 text-accent-light animate-sparkle-twinkle shrink-0" />
-                    <span>{t('বাংলাদেশের এআই আইনি সহকারী', 'AI Legal Assistant • Bangladesh')}</span>
-                  </div>
-
+                <div className="sm:hidden space-y-4 pt-1">
                   {/* Punchy, Clear Mobile Headline */}
-                  <h1 className="font-anek text-[1.75rem] font-extrabold text-primary-light leading-[1.22] tracking-tight">
+                  <h1 className="font-anek text-[1.85rem] font-extrabold text-primary-light leading-[1.2] tracking-tight">
                     {lang === 'bn' ? (
                       <>
                         আইনি সমস্যার সহজ সমাধান,<br />
@@ -567,49 +554,59 @@ export default function HomePage() {
                     </div>
                   </div>
 
-                  {/* Mobile Obsidian Glass Action Card (Human-Touch & Monochromatic Glass Animation) */}
-                  <div className="pt-0.5">
-                    <Link
-                      href="/ask"
-                      className="relative group w-full block overflow-hidden rounded-2xl p-[1px] transition-all duration-300 active:scale-[0.98] animate-glass-glow bg-gradient-to-r from-white/30 via-white/10 to-white/25"
-                    >
-                      {/* Monochromatic Diagonal Glass Sheen Sweep */}
+                  {/* Mobile Obsidian Glass Quick Question Launcher */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (desktopQueryInput.trim()) {
+                        window.location.href = `/ask?prompt=${encodeURIComponent(desktopQueryInput.trim())}`;
+                      } else {
+                        window.location.href = '/ask';
+                      }
+                    }}
+                    className="pt-0.5 space-y-2.5"
+                  >
+                    <div className="relative group block overflow-hidden rounded-2xl p-[1px] transition-all duration-300 animate-glass-glow bg-gradient-to-r from-white/30 via-white/10 to-white/25">
                       <div className="absolute inset-0 pointer-events-none w-1/2 -skew-x-20 -translate-x-full bg-gradient-to-r from-transparent via-white/18 to-transparent animate-glass-sheen" />
 
-                      <div className="relative rounded-[15px] bg-[#141210]/95 backdrop-blur-xl border border-white/15 px-4 py-3.5 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.22)]">
-                        <div className="flex items-center justify-between gap-3">
-                          
-                          {/* Left: Monochromatic Frosted Glass Icon Squircle */}
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-white/[0.08] border border-white/20 text-white shadow-inner shrink-0 group-hover:scale-105 transition-transform duration-300">
-                              <Scale className="h-5 w-5 text-white/90" />
-                              <div className="absolute inset-0 rounded-xl bg-gradient-to-tr from-white/0 via-white/10 to-white/0 pointer-events-none" />
-                            </div>
-
-                            {/* Human Touch Center Content */}
-                            <div className="text-left min-w-0">
-                              <span className="block text-[10px] font-cinzel uppercase tracking-wider text-white/60 font-semibold truncate">
-                                {t('ব্যক্তিগত আইনি পরামর্শ', 'CONFIDENTIAL CONSULTATION')}
-                              </span>
-                              <span className="block text-sm sm:text-base font-bold font-anek text-white leading-snug truncate">
-                                {t('আপনার সমস্যাটি খুলে বলুন', 'Tell Us What Happened')}
-                              </span>
-                              <span className="block text-[11px] font-hind text-white/50 leading-none mt-0.5 truncate">
-                                {t('গোপনীয় • নির্ভরযোগ্য আইনি সমাধান', 'Private • Clear statutory guidance')}
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Right: Glassy Translucent Action Pill */}
-                          <div className="flex items-center gap-1 px-3 py-2 rounded-xl bg-white/[0.12] group-hover:bg-white/[0.22] text-white border border-white/25 backdrop-blur-md text-xs font-semibold font-hind shadow-xs transition-all duration-300 shrink-0">
-                            <span>{t('শুরু করুন', 'Ask Now')}</span>
-                            <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
-                          </div>
-
+                      <div className="relative rounded-[15px] bg-[#141210]/95 backdrop-blur-xl border border-white/15 p-2 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.22)] flex items-center gap-2">
+                        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.08] border border-white/20 text-white shrink-0">
+                          <Scale className="h-4 w-4 text-white/90" />
                         </div>
+                        <input
+                          type="text"
+                          value={desktopQueryInput}
+                          onChange={(e) => setDesktopQueryInput(e.target.value)}
+                          placeholder={t('আপনার আইনি সমস্যাটি লিখুন...', 'Type your legal question...')}
+                          className="flex-1 min-w-0 bg-transparent px-1.5 py-2 text-base text-white placeholder:text-white/50 focus:outline-none font-hind"
+                        />
+                        <button
+                          type="submit"
+                          className="px-3 py-2 rounded-xl bg-white/[0.14] hover:bg-white/[0.24] text-white border border-white/25 text-xs font-bold font-hind shrink-0 flex items-center gap-1 active:scale-95 transition-all"
+                        >
+                          <span>{t('জিজ্ঞাসা', 'Ask')}</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
                       </div>
-                    </Link>
-                  </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href="/ask"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-border-light bg-surface-cardLight text-xs font-bold text-primary-light shadow-2xs active-press"
+                      >
+                        <Sparkles className="h-3.5 w-3.5 text-accent-light" />
+                        <span>{t('সহকারী খুলুন', 'Open Assistant')}</span>
+                      </Link>
+                      <Link
+                        href="/download"
+                        className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-accent-light/35 bg-accent-light/10 text-xs font-bold text-accent-light shadow-2xs active-press"
+                      >
+                        <Smartphone className="h-3.5 w-3.5" />
+                        <span>{t('PWA বেটা', 'Get App Beta')}</span>
+                      </Link>
+                    </div>
+                  </form>
 
                   {/* Clean Minimalist Trust Guarantees */}
                   <div className="flex items-center justify-between px-1 py-1 text-[11px] font-hind text-secondary-light border-t border-border-light/60">

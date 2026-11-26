@@ -161,7 +161,7 @@ function LoginContent() {
     <div className="min-h-screen flex flex-col bg-bg-light text-primary-light transition-colors drafting-grid-96">
       <Header />
 
-      <main className="flex-1 flex items-center justify-center p-4 sm:p-6 lg:p-8">
+      <main className="flex-1 flex items-center justify-center p-4 pb-24 sm:p-6 lg:p-8">
         <div className="w-full max-w-4xl animate-in fade-in zoom-in-[0.98] duration-300">
           
           {/* Main Authentic Architectural Split Card */}
@@ -230,7 +230,7 @@ function LoginContent() {
                     </h2>
                     <p className="font-hind text-xs text-secondary-light mt-1">
                       {mode === 'signup'
-                        ? t('প্রতিদিন ১০টি ফ্রি প্রশ্ন পেতে নিবন্ধন করুন', 'Register for 10 free AI inquiries daily')
+                        ? t('প্রতিদিন ৩০টি ফ্রি প্রশ্ন পেতে নিবন্ধন করুন', 'Register for 30 free AI inquiries daily')
                         : mode === 'forgot'
                         ? t('আপনার ইমেইলে পাসওয়ার্ড পরিবর্তনের লিংক পাঠানো হবে', 'We will send a reset link to your email')
                         : t('আপনার একাউন্টে প্রবেশ করুন', 'Access your verified legal command center')}
@@ -267,7 +267,7 @@ function LoginContent() {
                             value={displayName}
                             onChange={(e) => setDisplayName(e.target.value)}
                             placeholder={t('যেমন: মোঃ করিম', 'e.g. John Doe')}
-                            className="w-full rounded-xl border border-border-light bg-white/70 px-4 py-2.5 pr-10 text-xs sm:text-sm text-primary-light placeholder-secondary-light/50 focus:border-accent-light focus:bg-white focus:outline-none transition-all"
+                            className="w-full rounded-xl border border-border-light bg-white/70 px-4 py-2.5 pr-10 text-base sm:text-sm text-primary-light placeholder-secondary-light/50 focus:border-accent-light focus:bg-white focus:outline-none transition-all"
                           />
                           <UserIcon className="absolute right-3.5 h-4 w-4 text-secondary-light/60 pointer-events-none" />
                         </div>
@@ -286,7 +286,7 @@ function LoginContent() {
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
                           placeholder="name@example.com"
-                          className="w-full rounded-xl border border-border-light bg-white/70 px-4 py-2.5 pr-10 text-xs sm:text-sm text-primary-light placeholder-secondary-light/50 focus:border-accent-light focus:bg-white focus:outline-none transition-all"
+                          className="w-full rounded-xl border border-border-light bg-white/70 px-4 py-2.5 pr-10 text-base sm:text-sm text-primary-light placeholder-secondary-light/50 focus:border-accent-light focus:bg-white focus:outline-none transition-all"
                         />
                         <Mail className="absolute right-3.5 h-4 w-4 text-secondary-light/60 pointer-events-none" />
                       </div>
@@ -321,7 +321,7 @@ function LoginContent() {
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             placeholder="••••••••"
-                            className="w-full rounded-xl border border-border-light bg-white/70 px-4 py-2.5 pr-16 text-xs sm:text-sm text-primary-light placeholder-secondary-light/50 focus:border-accent-light focus:bg-white focus:outline-none transition-all"
+                            className="w-full rounded-xl border border-border-light bg-white/70 px-4 py-2.5 pr-16 text-base sm:text-sm text-primary-light placeholder-secondary-light/50 focus:border-accent-light focus:bg-white focus:outline-none transition-all"
                           />
                           <button
                             type="button"
@@ -467,7 +467,7 @@ function LoginContent() {
                   <div className="py-6 space-y-2.5 text-xs text-secondary-light hidden sm:block">
                     <div className="flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
-                      <span>{t('প্রতিদিন বিনামূল্যে ১০টি এআই আইনি বিশ্লেষণ', '10 verified AI legal inquiries daily')}</span>
+                      <span>{t('প্রতিদিন বিনামূল্যে ৩০টি এআই আইনি বিশ্লেষণ', '30 verified AI legal inquiries daily')}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />

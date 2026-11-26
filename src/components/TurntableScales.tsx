@@ -111,30 +111,57 @@ export function TurntableScales({ containerRef }: TurntableScalesProps) {
   );
 
   useEffect(() => {
-    const images: HTMLImageElement[] = [];
+    if (typeof window === 'undefined') return;
 
-    // Check prefers-reduced-motion
+    // On mobile/tablet (< 1024px) where TurntableScales is hidden, skip downloading 180 frames (~5MB)
+    if (window.innerWidth < 1024) {
+      setIsLoading(false);
+      return;
+    }
+
+    const images: HTMLImageElement[] = new Array(TOTAL_FRAMES);
+    let cancelled = false;
+
+    // Check prefers-reduced-motion & data-saver mode
     const prefersReducedMotion =
-      typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const saveData =
+      (navigator as unknown as { connection?: { saveData?: boolean } }).connection?.saveData === true;
 
-    // Preload all 180 transparent WebP frames on mount
-    for (let i = 1; i <= TOTAL_FRAMES; i++) {
-      const img = new window.Image();
-      const numStr = String(i).padStart(3, '0');
-      img.src = `/frames/frame_${numStr}.webp`;
+    // Load frame 1 immediately so the hero visual appears right away
+    const firstImg = new window.Image();
+    firstImg.src = '/frames/frame_001.webp';
+    firstImg.onload = () => {
+      if (cancelled) return;
+      renderFrames(0, 1, 0);
+      setIsLoading(false);
+    };
+    images[0] = firstImg;
+    imagesRef.current = images;
 
-      img.onload = () => {
-        // Draw frame_001.webp immediately as soon as it loads!
-        if (i === 1) {
-          renderFrames(0, 1, 0);
-          setIsLoading(false);
+    // Preload remaining frames smoothly in the background (unless Data Saver is enabled)
+    let idleHandle: number | null = null;
+    let timerHandle: ReturnType<typeof setTimeout> | null = null;
+    if (!saveData) {
+      const loadRemaining = () => {
+        if (cancelled) return;
+        for (let i = 2; i <= TOTAL_FRAMES; i++) {
+          const img = new window.Image();
+          const numStr = String(i).padStart(3, '0');
+          img.src = `/frames/frame_${numStr}.webp`;
+          images[i - 1] = img;
         }
       };
 
-      images.push(img);
+      if ('requestIdleCallback' in window) {
+        idleHandle = (window as unknown as { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback(
+          loadRemaining,
+          { timeout: 1200 }
+        );
+      } else {
+        timerHandle = setTimeout(loadRemaining, 250);
+      }
     }
-    imagesRef.current = images;
 
     // Scroll listener: smoothly scrubs turntable based on scroll offset
     const handleScroll = () => {
@@ -196,6 +223,13 @@ export function TurntableScales({ containerRef }: TurntableScalesProps) {
 
     // Clean up all listeners and RAF on unmount
     return () => {
+      cancelled = true;
+      if (idleHandle !== null && 'cancelIdleCallback' in window) {
+        (window as unknown as { cancelIdleCallback: (id: number) => void }).cancelIdleCallback(idleHandle);
+      }
+      if (timerHandle !== null) {
+        clearTimeout(timerHandle);
+      }
       if (animFrameId.current !== null) {
         cancelAnimationFrame(animFrameId.current);
       }
