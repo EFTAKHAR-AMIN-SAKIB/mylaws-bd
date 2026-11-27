@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { usePwa } from './PwaContext';
 
 interface BrandLogoProps {
   className?: string;
@@ -17,12 +18,16 @@ export function BrandLogo({
   size = 'md',
   layout = 'horizontal',
 }: BrandLogoProps) {
+  const { isInstalled } = usePwa();
+  const logoHref = isInstalled ? '/ask' : '/';
+  const logoAriaLabel = isInstalled ? 'MyLaws Assistant' : 'MyLaws Home';
+
   if (layout === 'stacked') {
     return (
       <Link
-        href="/"
+        href={logoHref}
         className={`inline-flex flex-col items-center group transition-opacity hover:opacity-95 ${className}`}
-        aria-label="MyLaws Home"
+        aria-label={logoAriaLabel}
       >
         <Image
           src="/images/logo-stacked.png"
@@ -72,9 +77,9 @@ export function BrandLogo({
 
   return (
     <Link
-      href="/"
+      href={logoHref}
       className={`inline-flex items-center group transition-opacity hover:opacity-95 ${className}`}
-      aria-label="MyLaws Home"
+      aria-label={logoAriaLabel}
     >
       <div className="relative flex items-center" style={{ maxHeight: `${targetHeightPx}px` }}>
         <Image

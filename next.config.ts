@@ -9,6 +9,11 @@ const nextConfig: NextConfig = {
       destination: "/download",
       permanent: true,
     },
+    {
+      source: "/apk",
+      destination: "/download",
+      permanent: false,
+    },
   ],
   headers: async () => [
     {

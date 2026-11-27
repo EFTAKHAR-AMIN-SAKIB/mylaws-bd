@@ -2,7 +2,9 @@
 
 import React, { useRef, useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useApp } from '@/components/AppContext';
+import { usePwa } from '@/components/PwaContext';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { TurntableScales } from '@/components/TurntableScales';
@@ -47,11 +49,20 @@ interface TopicItem {
 
 export default function HomePage() {
   const { lang, t } = useApp();
+  const { isInstalled } = usePwa();
+  const router = useRouter();
   const turntableContainerRef = useRef<HTMLDivElement | null>(null);
   const [selectedTopic, setSelectedTopic] = useState<TopicItem | null>(null);
   const [activePillar, setActivePillar] = useState<number>(0);
   const [activeDivision, setActiveDivision] = useState<number>(0);
   const [desktopQueryInput, setDesktopQueryInput] = useState<string>('');
+
+  // In installed Web App mode, bypass the marketing homepage and open the Assistant directly
+  useEffect(() => {
+    if (isInstalled) {
+      router.replace('/ask');
+    }
+  }, [isInstalled, router]);
 
   // Close topic details modal on Escape key
   useEffect(() => {
@@ -335,6 +346,14 @@ export default function HomePage() {
     },
   ];
 
+  if (isInstalled) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-bg-light text-primary-light">
+        <div className="h-8 w-8 rounded-full border-2 border-accent-light border-t-transparent animate-spin" />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-bg-light text-primary-light transition-colors drafting-grid-96">
       <Header />
@@ -443,8 +462,8 @@ export default function HomePage() {
                       className="inline-flex items-center justify-center gap-2 rounded-xl border border-border-light bg-surface-cardLight px-4 py-2 text-xs tracking-wider text-primary-light hover:border-accent-light hover:text-accent-light transition-all shadow-2xs active-press"
                     >
                       <Smartphone className="h-4 w-4 text-accent-light" />
-                      <span className={lang === 'bn' ? 'font-hind font-semibold text-xs' : 'font-cinzel text-xs'}>
-                        {t('অফলাইন অ্যাপ', 'OFFLINE APP')}
+                      <span className={lang === 'bn' ? 'font-hind font-semibold text-xs' : 'font-cinzel text-xs font-semibold'}>
+                        {t('ওয়েব অ্যাপ ডাউনলোড', 'DOWNLOAD WEB APP')}
                       </span>
                     </Link>
                   </div>
@@ -603,7 +622,7 @@ export default function HomePage() {
                         className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-accent-light/35 bg-accent-light/10 text-xs font-bold text-accent-light shadow-2xs active-press"
                       >
                         <Smartphone className="h-3.5 w-3.5" />
-                        <span>{t('PWA বেটা', 'Get App Beta')}</span>
+                        <span>{t('ওয়েব অ্যাপ', 'Get Web App')}</span>
                       </Link>
                     </div>
                   </form>
@@ -1213,12 +1232,12 @@ export default function HomePage() {
                 {t('প্ল্যাটফর্ম সমন্বয়', 'PLATFORM ACCESSIBILITY')}
               </span>
               <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#231F1C]">
-                {t('ওয়েব ও অ্যান্ড্রয়েড অ্যাপের সমন্বিত সুবিধা', 'Seamless Web & Mobile Legal Empowerment')}
+                {t('ওয়েব ও মোবাইল অ্যাপের সমন্বিত সুবিধা', 'Instant Web App & Upcoming Native App')}
               </h2>
               <p className="text-xs sm:text-sm text-secondary-light font-hind max-w-xl mx-auto">
                 {t(
-                  'যেকোনো ডিভাইসে তাৎক্ষণিক সমাধান নিন অথবা অ্যাপে ব্যক্তিগত খসড়া নিরাপদে সংরক্ষণ করুন।',
-                  'Instant web access from any device or offline on-device drafting with our native mobile companion.'
+                  'আমাদের অফলাইন নেটিভ মোবাইল অ্যাপের কাজ ৪৫% সম্পন্ন—তবে এখনই ওয়েব অ্যাপ ডাউনলোড করে ফোনে অ্যাপের মতো ব্যবহার করতে পারেন।',
+                  'Our offline native mobile app is 45% complete—you can download and use the MyLaws Web App on your phone right now.'
                 )}
               </p>
             </div>
@@ -1246,22 +1265,30 @@ export default function HomePage() {
               </div>
 
               <div className="p-5 sm:p-6 rounded-2xl border border-border-light bg-surface-light space-y-3.5 shadow-sm">
-                <div className="flex items-center gap-2 text-sm font-cinzel font-bold text-[#231F1C]">
-                  <Smartphone className="h-5 w-5 text-accent-light" />
-                  <span>{t('জেটপ্যাক কম্পোজ অ্যান্ড্রয়েড অ্যাপ', 'Native Android Application')}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-cinzel font-bold text-[#231F1C]">
+                    <Smartphone className="h-5 w-5 text-accent-light" />
+                    <span>{t('MyLaws ওয়েব অ্যাপ ও মোবাইল অ্যাপ (৪৫%)', 'MyLaws Web App & Native App (45%)')}</span>
+                  </div>
+                  <Link
+                    href="/download"
+                    className="text-[11px] font-hind font-bold text-accent-light hover:underline"
+                  >
+                    {t('ওয়েব অ্যাপ ডাউনলোড →', 'Download Web App →')}
+                  </Link>
                 </div>
                 <ul className="text-xs space-y-2 text-[#5A534A] font-hind">
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="h-4 w-4 text-accent-light shrink-0 mt-0.5" />
-                    <span>{t('ডিভাইসের নিজস্ব মেমরিতে সম্পূর্ণ গোপনীয়তার সাথে কেস ও খসড়া সংরক্ষণ', 'Private on-device storage of personal drafts and legal checklists')}</span>
+                    <span>{t('এক ক্লিকেই আপনার Android, iPhone বা কম্পিউটারে ওয়েব অ্যাপ হিসেবে ইনস্টল করুন', 'Install the Web App in one tap on Android, iPhone, or Desktop')}</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="h-4 w-4 text-accent-light shrink-0 mt-0.5" />
-                    <span>{t('ইন্টারনেট ছাড়াও জরুরি আইনি ধারা ও প্রাথমিক গাইডলাইন অনুসন্ধানের সুবিধা', 'Offline legal corpus lookup and step-by-step guidance without active internet')}</span>
+                    <span>{t('ফোনের হোম স্ক্রিন থেকে সরাসরি পূর্ণ-স্ক্রিন অ্যাপের মতো এআই সহকারী ও খসড়া ব্যবহার', 'Opens full-screen from your home screen with full AI Assistant & Draft Studio')}</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <CheckCircle2 className="h-4 w-4 text-accent-light shrink-0 mt-0.5" />
-                    <span>{t('ওয়েব ও মোবাইল উভয় মাধ্যমেই একই নির্ভরযোগ্য সরকারি আইন ও ফরম্যাটের নিশ্চয়তা', 'Exact statutory parity with official gazettes and verified complaint templates')}</span>
+                    <span>{t('সম্পূর্ণ অফলাইন নেটিভ অ্যান্ড্রয়েড APK ৪৫% সম্পন্ন — দ্রুতই সবার জন্য উন্মুক্ত হচ্ছে', 'Full offline native Android APK is 45% complete and actively in development')}</span>
                   </li>
                 </ul>
               </div>

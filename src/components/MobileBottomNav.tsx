@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useApp } from './AppContext';
+import { usePwa } from './PwaContext';
 import {
   Scale,
   Sparkles,
@@ -15,20 +16,21 @@ import {
 export function MobileBottomNav() {
   const pathname = usePathname();
   const { lang, t } = useApp();
+  const { isInstalled } = usePwa();
 
   // Primary mobile navigation items:
-  // 1. Home (Overview)
-  // 2. Assistant (AI Legal Guidance - Highlighted)
-  // 3. Lawyers (District Advocates & Chambers)
-  // 4. Drafts (Legal Petitions & GDs)
-  // 5. Sources (Statutory Acts & Corpus)
+  // Inside installed Web App mode, hide the marketing Home tab so users interact directly with core app features.
   const navItems = [
-    {
-      href: '/',
-      label: t('হোম', 'Home'),
-      icon: Home,
-      exact: true,
-    },
+    ...(isInstalled
+      ? []
+      : [
+          {
+            href: '/',
+            label: t('হোম', 'Home'),
+            icon: Home,
+            exact: true,
+          },
+        ]),
     {
       href: '/ask',
       label: t('সহকারী', 'Assistant'),

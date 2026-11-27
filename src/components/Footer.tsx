@@ -3,12 +3,18 @@
 import React from 'react';
 import Link from 'next/link';
 import { useApp } from './AppContext';
+import { usePwa } from './PwaContext';
 import { BrandLogo } from './BrandLogo';
 import { ScrollController } from './ScrollController';
 import { Scale, ShieldCheck, ExternalLink, AlertTriangle } from 'lucide-react';
 
 export function Footer() {
   const { t } = useApp();
+  const { isInstalled } = usePwa();
+
+  if (isInstalled) {
+    return null;
+  }
 
   return (
     <footer className="no-print border-t border-border-light/70 bg-surface-light transition-colors relative">
@@ -77,7 +83,7 @@ export function Footer() {
                   href="/download"
                   className="text-secondary-light hover:text-accent-light transition-colors"
                 >
-                  {t('অ্যাপ্লিকেশন ও অফলাইন প্যাক', 'Application & Offline Packs')}
+                  {t('ওয়েব অ্যাপ ও মোবাইল রোডম্যাপ', 'Web App & Mobile App')}
                 </Link>
               </li>
             </ul>

@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useApp } from '@/components/AppContext';
 import { useAuth } from '@/components/AuthContext';
+import { usePwa } from '@/components/PwaContext';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { Checklist } from '@/components/Checklist';
@@ -92,6 +93,7 @@ export interface ChatTurn {
 function AskContent() {
   const { lang, setLang, t, openHistoryDrawer, localHistoryCount } = useApp();
   const { user, loading: authLoading, quota, setQuota, openAuthModal, getIdToken } = useAuth();
+  const { isInstalled } = usePwa();
   const searchParams = useSearchParams();
   const router = useRouter();
 
@@ -1979,8 +1981,8 @@ function AskContent() {
         </button>
       )}
 
-      {/* Desktop footer shown only before conversation starts */}
-      {!isChatMode && <div className="hidden md:block"><Footer /></div>}
+      {/* Desktop footer shown only before conversation starts on normal web (hidden in installed Web App) */}
+      {!isChatMode && !isInstalled && <div className="hidden md:block"><Footer /></div>}
 
       {/* Source Drawer */}
       <SourceDrawer

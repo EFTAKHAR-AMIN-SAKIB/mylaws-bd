@@ -164,6 +164,63 @@ html, body {
   border-color: #7E5723;
 }
 
+/* Header signature elevated bracketed CTA matching reference header */
+.header-ask-btn {
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 18px;
+  font-family: 'Cinzel', 'Noto Sans Bengali', serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #1C1917;
+  background-color: #FAF8F2;
+  border: 1px solid rgba(221, 213, 197, 0.85);
+  box-shadow: 0 2px 6px rgba(20, 18, 16, 0.08);
+  transition: all 0.2s ease;
+}
+
+.header-ask-btn::before,
+.header-ask-btn::after {
+  content: '';
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-color: #231F1C;
+  pointer-events: none;
+  transition: all 0.2s ease;
+}
+
+.header-ask-btn::before {
+  top: -1px;
+  left: -1px;
+  border-top: 1.5px solid;
+  border-left: 1.5px solid;
+}
+
+.header-ask-btn::after {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 1.5px solid;
+  border-right: 1.5px solid;
+}
+
+.header-ask-btn:hover {
+  color: #9A6F32;
+  background-color: #FFFFFF;
+  box-shadow: 0 3px 10px rgba(20, 18, 16, 0.1);
+}
+
+.header-ask-btn:hover::before,
+.header-ask-btn:hover::after {
+  width: 10px;
+  height: 10px;
+  border-color: #9A6F32;
+}
+
 /* Accessible focus outline */
 *:focus-visible {
   outline: 2px solid #9A6F32;

@@ -1,6 +1,5 @@
-const CACHE_NAME = 'mylaws-pwa-beta-v1';
+const CACHE_NAME = 'mylaws-pwa-beta-v2';
 const CORE_SHELL_URLS = [
-  '/',
   '/ask',
   '/sources',
   '/drafts',
@@ -104,8 +103,8 @@ self.addEventListener('fetch', (event) => {
         .catch(async () => {
           const cached = await caches.match(req);
           if (cached) return cached;
-          const rootFallback = await caches.match('/');
-          return rootFallback || new Response('Offline — please reconnect to load this page.', {
+          const appFallback = await caches.match('/ask');
+          return appFallback || new Response('Offline — please reconnect to load this page.', {
             status: 503,
             headers: { 'Content-Type': 'text/plain; charset=utf-8' },
           });

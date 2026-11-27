@@ -4,9 +4,11 @@ import React from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Scale } from 'lucide-react';
 import { useApp } from '@/components/AppContext';
+import { usePwa } from '@/components/PwaContext';
 
 export default function NotFound() {
   const { t } = useApp();
+  const { isInstalled } = usePwa();
 
   return (
     <div className="flex min-h-[70vh] flex-col items-center justify-center px-4 text-center">
@@ -30,12 +32,12 @@ export default function NotFound() {
       </p>
 
       <Link
-        href="/"
+        href={isInstalled ? '/ask' : '/'}
         className="bracket-btn text-[#231F1C] hover:text-accent-light py-2.5 px-6 shadow-sm inline-flex items-center gap-2"
       >
         <ArrowLeft className="h-4 w-4" />
         <span className="font-hind font-bold text-xs">
-          {t('হোমে ফিরে যান', 'RETURN TO HOME')}
+          {isInstalled ? t('সহকারীতে ফিরে যান', 'RETURN TO ASSISTANT') : t('হোমে ফিরে যান', 'RETURN TO HOME')}
         </span>
       </Link>
     </div>

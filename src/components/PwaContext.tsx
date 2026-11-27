@@ -47,11 +47,25 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
       setPlatform('desktop');
     }
 
-    // Detect if already running in standalone PWA mode
-    const standaloneMatch =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-    setIsInstalled(standaloneMatch);
+    // Detect if already running in standalone installed Web App / WebAPK mode
+    const displayQueries = [
+      '(display-mode: standalone)',
+      '(display-mode: fullscreen)',
+      '(display-mode: minimal-ui)',
+      '(display-mode: window-controls-overlay)',
+    ];
+    const checkStandalone = () => {
+      const mediaMatch = displayQueries.some((q) => window.matchMedia(q).matches);
+      const iosStandalone =
+        (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+      const twaAndroid =
+        typeof document !== 'undefined' && document.referrer.startsWith('android-app://');
+      setIsInstalled(mediaMatch || iosStandalone || twaAndroid);
+    };
+    checkStandalone();
+
+    const mqls = displayQueries.map((q) => window.matchMedia(q));
+    mqls.forEach((mql) => mql.addEventListener?.('change', checkStandalone));
 
     // Check if offline corpus pack is already cached
     if ('caches' in window) {
@@ -99,12 +113,16 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
       window.addEventListener('appinstalled', handleAppInstalled);
 
       return () => {
+        mqls.forEach((mql) => mql.removeEventListener?.('change', checkStandalone));
         navigator.serviceWorker.removeEventListener('message', handleSwMessage);
         window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
         window.removeEventListener('appinstalled', handleAppInstalled);
       };
     } else {
       setSwStatus('unsupported');
+      return () => {
+        mqls.forEach((mql) => mql.removeEventListener?.('change', checkStandalone));
+      };
     }
   }, []);
 
@@ -130,9 +148,8 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     if (typeof window === 'undefined' || !('caches' in window)) return false;
     setCachingPack(true);
     try {
-      const cache = await caches.open('mylaws-pwa-beta-v1');
+      const cache = await caches.open('mylaws-pwa-beta-v2');
       const urls = [
-        '/',
         '/ask',
         '/sources',
         '/drafts',

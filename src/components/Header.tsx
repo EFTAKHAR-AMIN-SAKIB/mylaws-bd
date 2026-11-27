@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useApp } from './AppContext';
 import { useAuth } from './AuthContext';
+import { usePwa } from './PwaContext';
 import { BrandLogo } from './BrandLogo';
 import {
   Menu,
@@ -32,6 +33,7 @@ import type { SavedUserQuery } from '@/lib/userDb';
 export function Header() {
   const { lang, setLang, t, openHistoryDrawer, localHistoryCount } = useApp();
   const { user, quota, openAuthModal, signOutUser, getIdToken, loading: authLoading } = useAuth();
+  const { isInstalled } = usePwa();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileProfileOpen, setMobileProfileOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
@@ -94,7 +96,7 @@ export function Header() {
   }, [mobileOpen, mobileProfileOpen, user, getIdToken]);
 
   const navLinks = [
-    { href: '/', label: t('হোম', 'HOME'), icon: Home },
+    ...(isInstalled ? [] : [{ href: '/', label: t('হোম', 'HOME'), icon: Home }]),
     { href: '/ask', label: t('সহকারী', 'ASSISTANT'), icon: Sparkles },
     { href: '/lawyers', label: t('আইনজীবী', 'LAWYERS'), icon: Scale },
     { href: '/drafts', label: t('খসড়া', 'DRAFTS'), icon: FileText },
@@ -142,17 +144,17 @@ export function Header() {
         </div>
 
         {/* Center Nav Items (Desktop) */}
-        <nav className="hidden md:flex items-center gap-7 lg:gap-9" aria-label="Main Navigation">
+        <nav className="hidden md:flex items-center gap-4 lg:gap-7 xl:gap-9" aria-label="Main Navigation">
           {navLinks.map((link) => {
             const isActive = pathname === link.href;
             return (
               <Link
                 key={link.href}
                 href={link.href}
-                className={`transition-colors relative py-1 ${
+                className={`whitespace-nowrap transition-colors relative py-1 ${
                   lang === 'bn'
                     ? 'font-hind font-semibold text-[13px] tracking-wide'
-                    : 'font-cinzel text-xs tracking-[0.18em] uppercase'
+                    : 'font-cinzel text-xs tracking-[0.16em] uppercase'
                 } ${
                   isActive
                     ? 'text-[#9A6F32] font-bold'
@@ -169,16 +171,16 @@ export function Header() {
         </nav>
 
         {/* Right Section: Desktop Controls */}
-        <div className="hidden md:flex items-center gap-3 shrink-0">
+        <div className="hidden md:flex items-center gap-2.5 lg:gap-3 shrink-0">
           {/* 1. Language Switch */}
           <button
             onClick={() => setLang(lang === 'bn' ? 'en' : 'bn')}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg border border-border-light bg-surface-light text-secondary-light hover:border-accent-light hover:text-primary-light transition-all shadow-2xs cursor-pointer"
+            className="h-9 inline-flex items-center gap-1.5 px-3.5 text-xs rounded-xl border border-[#DDD5C5] bg-[#FAF8F2] text-[#231F1C] hover:border-[#9A6F32]/60 hover:bg-white transition-all shadow-[0_1px_2px_rgba(20,18,16,0.04)] cursor-pointer shrink-0 whitespace-nowrap"
             title={lang === 'bn' ? 'Switch to English' : 'বাংলা সংস্করণে যান'}
             aria-label={lang === 'bn' ? 'Switch to English' : 'Switch to Bangla'}
           >
-            <Globe className="h-3.5 w-3.5 text-[#9A6F32]" />
-            <span className={lang === 'bn' ? 'font-cinzel text-xs font-semibold tracking-wider' : 'font-hind font-semibold text-xs'}>
+            <Globe className="h-4 w-4 text-[#2C2825] shrink-0" />
+            <span className={lang === 'bn' ? 'font-cinzel text-[11px] font-bold tracking-wider leading-none' : 'font-hind font-semibold text-xs leading-none'}>
               {lang === 'bn' ? 'ENGLISH' : 'বাংলা'}
             </span>
           </button>
@@ -186,45 +188,45 @@ export function Header() {
           {/* 2. Signature Bracketed Action: — ASK MYLAWS — */}
           <Link
             href="/ask"
-            className="bracket-btn text-primary-light hover:text-accent-light px-3.5 py-1.5 transition-colors cursor-pointer"
+            className="header-ask-btn hidden lg:inline-flex shrink-0 whitespace-nowrap cursor-pointer"
           >
-            <span className="flex items-center gap-1.5 font-cinzel text-xs font-bold tracking-wider">
+            <span className={`flex items-center gap-1.5 ${lang === 'bn' ? 'font-hind font-bold text-xs tracking-normal' : 'font-cinzel text-[11.5px] font-bold tracking-[0.13em]'}`}>
               <span>—</span>
               <span>{t('প্রশ্ন করুন', 'ASK MYLAWS')}</span>
               <span>—</span>
             </span>
           </Link>
 
-          {/* 4. User Auth Section */}
+          {/* 3. User Auth / Login Pill */}
           {!authLoading && (
             <>
               {user ? (
-                <div className="flex items-center gap-3">
+                <div className="flex items-center">
                   {/* User Profile Dropdown Pill (Desktop) */}
                   <div className="relative" ref={userMenuRef}>
                     <button
                       onClick={() => setUserDropdownOpen(!userDropdownOpen)}
-                      className="flex items-center gap-2 rounded-full border border-border-light bg-surface-light px-2.5 py-1 text-xs text-primary-light hover:border-accent-light transition-all cursor-pointer shadow-2xs"
+                      className="h-9 flex items-center gap-2 rounded-full border border-[#DDD5C5] bg-[#FAF8F2] pl-1.5 pr-3 text-xs text-[#1C1917] hover:border-[#9A6F32]/60 hover:bg-white transition-all cursor-pointer shadow-[0_1px_2px_rgba(20,18,16,0.04)] shrink-0"
                     >
                       {user.photoURL ? (
                         /* eslint-disable-next-line @next/next/no-img-element */
                         <img
                           src={user.photoURL}
                           alt={userDisplayName}
-                          className="h-5 w-5 rounded-full object-cover shrink-0"
+                          className="h-6 w-6 rounded-full object-cover shrink-0 ring-1 ring-black/10"
                         />
                       ) : (
-                        <div className="flex h-5 w-5 items-center justify-center rounded-full bg-[#0B57D0] text-[10px] font-bold text-white uppercase shrink-0">
+                        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-[#111214] text-[10px] font-bold text-white uppercase shrink-0">
                           {userDisplayName.charAt(0)}
                         </div>
                       )}
-                      <span className="font-bold text-xs uppercase tracking-wider font-cinzel text-primary-light max-w-[100px] truncate">
+                      <span className="font-bold text-[11.5px] uppercase tracking-[0.06em] font-cinzel text-[#1C1917] max-w-[115px] truncate">
                         {userDisplayName}
                       </span>
-                      <span className="rounded-md bg-[#FDE68A]/70 dark:bg-amber-900/40 px-1.5 py-0.5 text-[10px] font-bold font-mono text-[#92400E] dark:text-amber-200">
+                      <span className="rounded-md bg-[#F9E7A8] px-2 py-0.5 text-[11px] font-bold font-mono text-[#8A5A12] leading-tight">
                         {formattedRemaining}/{formattedDailyLimit}
                       </span>
-                      <ChevronDown className="h-3 w-3 text-secondary-light" />
+                      <ChevronDown className="h-3.5 w-3.5 text-[#5A534A] shrink-0" />
                     </button>
 
                     {/* Desktop Dropdown Menu */}
@@ -298,14 +300,13 @@ export function Header() {
               ) : (
                 <Link
                   href="/login"
-                  className="bracket-btn text-primary-light hover:text-accent-light"
+                  className="h-9 inline-flex items-center gap-2 rounded-full border border-[#DDD5C5] bg-[#FAF8F2] pl-1.5 pr-4 text-xs text-[#1C1917] hover:border-[#9A6F32]/60 hover:bg-white transition-all shadow-[0_1px_2px_rgba(20,18,16,0.04)] shrink-0 whitespace-nowrap"
                 >
-                  <span className="flex items-center gap-1.5">
-                    <span>—</span>
-                    <span className={lang === 'bn' ? 'font-hind font-bold text-xs' : 'font-cinzel text-xs font-bold'}>
-                      {t('লগইন', 'LOGIN')}
-                    </span>
-                    <span>—</span>
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#111214] text-white shrink-0">
+                    <UserIcon className="h-3.5 w-3.5" />
+                  </span>
+                  <span className={lang === 'bn' ? 'font-hind font-bold text-xs' : 'font-cinzel text-[11.5px] font-bold tracking-[0.1em]'}>
+                    {t('লগইন', 'LOGIN')}
                   </span>
                 </Link>
               )}
@@ -318,34 +319,48 @@ export function Header() {
           {/* Mobile Language Switcher */}
           <button
             onClick={() => setLang(lang === 'bn' ? 'en' : 'bn')}
-            className={`flex items-center gap-1 px-2.5 py-1 text-xs rounded-lg border border-border-light bg-surface-light text-secondary-light hover:border-accent-light hover:text-primary-light active-press transition-all shadow-2xs ${
-              lang === 'bn' ? 'font-cinzel font-semibold' : 'font-hind font-bold'
+            className={`h-8 flex items-center gap-1.5 px-2.5 text-xs rounded-xl border border-[#DDD5C5] bg-[#FAF8F2] text-[#231F1C] hover:border-[#9A6F32]/60 active-press transition-all shadow-[0_1px_2px_rgba(20,18,16,0.04)] ${
+              lang === 'bn' ? 'font-cinzel font-bold text-[10.5px] tracking-wider' : 'font-hind font-semibold'
             }`}
             title={lang === 'bn' ? 'Switch to English' : 'বাংলা সংস্করণে পরিবর্তন করুন'}
             aria-label={lang === 'bn' ? 'Switch to English' : 'Switch to Bangla'}
           >
-            <Globe className="h-3 w-3 text-accent-light shrink-0" />
-            <span>{lang === 'bn' ? 'English' : 'বাংলা'}</span>
+            <Globe className="h-3.5 w-3.5 text-[#2C2825] shrink-0" />
+            <span>{lang === 'bn' ? 'ENGLISH' : 'বাংলা'}</span>
           </button>
 
           {/* User Profile Avatar Trigger (Opens Dedicated Mobile Profile Sheet) */}
           {authLoading ? (
-            <div className="h-7 w-7 rounded-full bg-border-light/60 animate-pulse" aria-hidden="true" />
+            <div className="h-8 w-8 rounded-full bg-border-light/60 animate-pulse" aria-hidden="true" />
           ) : user ? (
             <button
               onClick={() => setMobileProfileOpen(true)}
-              className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-700 text-xs font-bold text-white shadow-xs active-press cursor-pointer ring-2 ring-amber-700/20"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-[#111214] text-xs font-bold text-white shadow-xs active-press cursor-pointer ring-1 ring-[#DDD5C5]"
               title={t('প্রোফাইল ও কোটা দেখুন', 'View Profile & Quota')}
               aria-label="Open Citizen Profile"
             >
-              {userDisplayName.charAt(0).toUpperCase()}
+              {user.photoURL ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={user.photoURL}
+                  alt={userDisplayName}
+                  className="h-8 w-8 rounded-full object-cover"
+                />
+              ) : (
+                userDisplayName.charAt(0).toUpperCase()
+              )}
             </button>
           ) : (
             <Link
               href="/login"
-              className="px-2.5 py-1 text-[11px] font-cinzel rounded-lg border border-amber-800/40 bg-amber-500/10 text-amber-900 font-bold active-press"
+              className="h-8 inline-flex items-center gap-1.5 pl-1.5 pr-3 text-[11px] font-cinzel rounded-full border border-[#DDD5C5] bg-[#FAF8F2] text-[#1C1917] font-bold active-press shadow-[0_1px_2px_rgba(20,18,16,0.04)]"
             >
-              {t('লগইন', 'LOGIN')}
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#111214] text-white shrink-0">
+                <UserIcon className="h-3 w-3" />
+              </span>
+              <span className={lang === 'bn' ? 'font-hind font-bold text-[11px]' : 'font-cinzel text-[11px] font-bold'}>
+                {t('লগইন', 'LOGIN')}
+              </span>
             </Link>
           )}
         </div>
@@ -419,20 +434,22 @@ export function Header() {
                   );
                 })}
 
-                <Link
-                  href="/download"
-                  onClick={() => setMobileOpen(false)}
-                  className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium tracking-wide transition-all active-press ${
-                    pathname === '/download'
-                      ? 'bg-accent-light/15 text-accent-light font-bold'
-                      : 'text-primary-light hover:bg-bg-light'
-                  }`}
-                >
-                  <Smartphone className="h-4 w-4 shrink-0 text-accent-light" />
-                  <span className={lang === 'bn' ? 'font-hind font-semibold text-sm' : 'font-cinzel'}>
-                    {t('অ্যাপ্লিকেশন', 'APPLICATION')}
-                  </span>
-                </Link>
+                {!isInstalled && (
+                  <Link
+                    href="/download"
+                    onClick={() => setMobileOpen(false)}
+                    className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium tracking-wide transition-all active-press ${
+                      pathname === '/download'
+                        ? 'bg-accent-light/15 text-accent-light font-bold'
+                        : 'text-primary-light hover:bg-bg-light'
+                    }`}
+                  >
+                    <Smartphone className="h-4 w-4 shrink-0 text-accent-light" />
+                    <span className={lang === 'bn' ? 'font-hind font-semibold text-sm' : 'font-cinzel'}>
+                      {t('ওয়েব অ্যাপ ডাউনলোড', 'DOWNLOAD APP')}
+                    </span>
+                  </Link>
+                )}
               </div>
 
               {/* Recent Question History Section */}
